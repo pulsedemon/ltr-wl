@@ -26,10 +26,16 @@ class WindowState:
     x: int
     y: int
     char: str  # the character (letter windows only, "" for noise)
+    original_char: str  # original character for mutation revert
     seed: float
     hue_offset: float
     speed: float  # time multiplier (noise: 0.5-2.0, letter: 1.0)
     spawn_time: float
+    drift_phase_x: float = 0.0
+    drift_phase_y: float = 0.0
+    glitch_frames_remaining: int = 0
+    glitch_mode: str = ""
+    mutate_frames_remaining: int = 0
     window: object | None = None
     renderer: Renderer | None = None
 
@@ -101,10 +107,13 @@ def run(
                 x=x,
                 y=y,
                 char="",
+                original_char="",
                 seed=random.uniform(0.0, 100.0),
                 hue_offset=random.uniform(0.0, 2.0 * math.pi),
                 speed=random.uniform(0.5, 2.0),
                 spawn_time=noise_times[i],
+                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
+                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
             )
         )
 
@@ -115,10 +124,13 @@ def run(
                 x=x,
                 y=y,
                 char=ch,
+                original_char=ch,
                 seed=random.uniform(0.0, 100.0),
                 hue_offset=random.uniform(0.0, 2.0 * math.pi),
                 speed=1.0,
                 spawn_time=letter_times[i],
+                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
+                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
             )
         )
 
@@ -176,13 +188,85 @@ def run(
             break
 
         scene.update(dt)
+        cc = float(scene.chaos_clock)
+        t_now = float(scene.t)
 
-        for ws in active:
+        # --- Chaos behaviors ---
+        respawn_list: list[int] = []
+        for idx, ws in enumerate(active):
+            if not ws.window or not ws.renderer:
+                continue
+
+            # Window drift
+            amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
+            dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
+            dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
+            glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
+
+            # Message mutation (letter windows only)
+            if ws.kind == "letter":
+                if ws.mutate_frames_remaining > 0:
+                    ws.mutate_frames_remaining -= 1
+                    if ws.mutate_frames_remaining == 0:
+                        ws.char = ws.original_char
+                elif cc > 0.0 and random.random() < cc * 0.01:
+                    ws.char = chr(random.randint(33, 90))
+                    ws.mutate_frames_remaining = random.randint(15, 30)
+
+            # Noise respawning
+            if ws.kind == "noise" and cc > 0.0 and random.random() < cc * 0.005:
+                respawn_list.append(idx)
+
+        # Process noise respawns
+        for idx in reversed(respawn_list):
+            ws = active[idx]
             if ws.window and ws.renderer:
                 glfw.make_context_current(ws.window)
-                uniforms = _make_uniforms(scene, ws)
-                ws.renderer.draw(uniforms)
+                ws.renderer.release()
+                glfw.destroy_window(ws.window)
+            new_ws = WindowState(
+                kind="noise",
+                x=random.randint(sx, sx + sw - WIDTH),
+                y=random.randint(sy, sy + sh - HEIGHT),
+                char="",
+                original_char="",
+                seed=random.uniform(0.0, 100.0),
+                hue_offset=random.uniform(0.0, 2.0 * math.pi),
+                speed=random.uniform(0.5, 2.0),
+                spawn_time=0.0,
+                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
+                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
+            )
+            if _spawn_window(new_ws):
+                glfw.set_key_callback(new_ws.window, on_key)
+                active[idx] = new_ws
+
+        # --- Render ---
+        for ws in active:
+            if not ws.window or not ws.renderer:
+                continue
+
+            glfw.make_context_current(ws.window)
+
+            # Glitch-out handling
+            if ws.glitch_frames_remaining > 0:
+                ws.glitch_frames_remaining -= 1
+                if ws.glitch_mode == "black":
+                    ws.renderer.ctx.clear(0.0, 0.0, 0.0)
+                elif ws.glitch_mode == "static":
+                    g = random.random() * 0.5
+                    ws.renderer.ctx.clear(g, g, g)
+                # "freeze" = skip draw, keep last frame
                 glfw.swap_buffers(ws.window)
+                continue
+
+            if cc > 0.0 and random.random() < cc * 0.02:
+                ws.glitch_frames_remaining = random.randint(5, 15)
+                ws.glitch_mode = random.choice(["black", "static", "freeze"])
+
+            uniforms = _make_uniforms(scene, ws)
+            ws.renderer.draw(uniforms)
+            glfw.swap_buffers(ws.window)
 
     # Cleanup
     for ws in active:

@@ -6,6 +6,7 @@ out vec4 frag_color;
 uniform float u_time;
 uniform float u_seed;
 uniform float u_chaos;
+uniform float u_chaos_clock;
 uniform float u_hue;
 uniform vec2 u_resolution;
 
@@ -73,8 +74,9 @@ float map(vec3 p) {
     p.xz *= rot;
     p.xy *= rot;
 
-    // Displace with noise
-    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 5) * u_chaos;
+    // Displace with noise (escalates with chaos clock)
+    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 5)
+              * u_chaos * (1.0 + u_chaos_clock * 2.0);
 
     // Combine primitives
     float d1 = sdSphere(p, 0.8 + 0.2 * sin(t * 1.3)) + n * 0.4;
@@ -96,12 +98,14 @@ void main() {
     vec2 uv = (v_uv * 2.0 - 1.0);
     uv.x *= u_resolution.x / u_resolution.y;
 
-    // Camera with wobble
-    float ct = u_time * 0.4;
+    // Camera with wobble (escalates with chaos clock)
+    float wobble_freq = 0.4 * (1.0 + u_chaos_clock);
+    float ct = u_time * wobble_freq;
+    float orbit_scale = 1.0 + u_chaos_clock * 0.5;
     vec3 ro = vec3(
-        2.0 * sin(ct + u_seed),
-        1.0 * sin(ct * 0.7),
-        2.0 * cos(ct)
+        2.0 * orbit_scale * sin(ct + u_seed),
+        1.0 * orbit_scale * sin(ct * 0.7),
+        2.0 * orbit_scale * cos(ct)
     );
     vec3 target = vec3(0.0);
     vec3 fwd = normalize(target - ro);
@@ -132,16 +136,18 @@ void main() {
         float spec = pow(max(dot(reflect(-light, n), -rd), 0.0), 16.0);
         float ao = 0.5 + 0.5 * fbm(p * 4.0 + u_seed, 3);
 
-        // Color cycling
-        float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t * 0.1);
+        // Color cycling (hue shifts faster with chaos)
+        float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t * 0.1
+                              + u_chaos_clock * 0.3);
         col = hsv2rgb(vec3(hue_val, 0.8, 0.9));
         col *= (diff * 0.7 + 0.3) * ao;
         col += spec * vec3(1.0, 0.9, 0.8) * 0.5;
 
-        // Jitter / post distortion
-        col += 0.03 * sin(vec3(uv.x * 50.0 + u_time * 10.0,
-                                uv.y * 60.0 - u_time * 8.0,
-                                (uv.x + uv.y) * 40.0));
+        // Jitter / post distortion (escalates with chaos)
+        float jitter_amp = 0.03 * (1.0 + u_chaos_clock * 3.0);
+        col += jitter_amp * sin(vec3(uv.x * 50.0 + u_time * 10.0,
+                                     uv.y * 60.0 - u_time * 8.0,
+                                     (uv.x + uv.y) * 40.0));
     } else {
         // Background: dark with noise
         float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 4);
@@ -152,6 +158,12 @@ void main() {
     // Vignette
     float vig = 1.0 - 0.4 * length(v_uv - 0.5);
     col *= vig;
+
+    // White flash at high chaos
+    if (u_chaos_clock > 0.8) {
+        float flash = hash(vec3(floor(u_time * 60.0), 0.0, 0.0));
+        if (flash < 0.01) col = vec3(1.0);
+    }
 
     frag_color = vec4(col, 1.0);
 }

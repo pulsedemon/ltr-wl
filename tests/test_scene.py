@@ -21,7 +21,11 @@ class TestSceneInit:
 
     def test_initial_chaos(self):
         scene = Scene()
-        assert float(scene.chaos) == 1.0
+        assert float(scene.chaos) == 0.0
+
+    def test_initial_chaos_clock(self):
+        scene = Scene()
+        assert float(scene.chaos_clock) == 0.0
 
     def test_initial_hue(self):
         scene = Scene()
@@ -44,7 +48,33 @@ class TestSceneUpdate:
         scene = Scene()
         for _ in range(100):
             scene.update(0.1)
-        assert 0.0 <= float(scene.chaos) <= 1.5
+        assert 0.0 <= float(scene.chaos) <= 1.0
+
+    def test_chaos_clock_ramps(self):
+        scene = Scene()
+        # At t=0, chaos_clock = 0
+        assert float(scene.chaos_clock) == pytest.approx(0.0)
+        # Advance to t=15 → (15/30)^2 = 0.25
+        scene.update(15.0)
+        assert float(scene.chaos_clock) == pytest.approx(0.25, abs=1e-4)
+
+    def test_chaos_clock_reaches_one(self):
+        scene = Scene()
+        scene.update(30.0)
+        assert float(scene.chaos_clock) == pytest.approx(1.0)
+
+    def test_chaos_clock_clamps(self):
+        scene = Scene()
+        scene.update(60.0)
+        assert float(scene.chaos_clock) == pytest.approx(1.0)
+
+    def test_chaos_modulated_by_clock(self):
+        scene = Scene()
+        # At t=0, chaos should be 0 since chaos_clock is 0
+        assert float(scene.chaos) == pytest.approx(0.0)
+        # After significant time, chaos should be nonzero
+        scene.update(30.0)
+        assert float(scene.chaos) > 0.0
 
     def test_hue_wraps_around(self):
         scene = Scene()
@@ -58,7 +88,13 @@ class TestSceneUniforms:
     def test_returns_expected_keys(self):
         scene = Scene()
         uniforms = scene.get_uniforms()
-        assert set(uniforms.keys()) == {"u_time", "u_seed", "u_chaos", "u_hue"}
+        assert set(uniforms.keys()) == {
+            "u_time",
+            "u_seed",
+            "u_chaos",
+            "u_chaos_clock",
+            "u_hue",
+        }
 
     def test_values_are_floats(self):
         scene = Scene()
@@ -79,7 +115,7 @@ class TestSceneSerialization:
 
         arr = scene.to_array()
         assert arr.dtype == np.float32
-        assert arr.shape == (4,)
+        assert arr.shape == (5,)
 
         restored = Scene()
         restored.from_array(arr)
@@ -93,3 +129,12 @@ class TestSceneSerialization:
         assert float(arr[1]) == pytest.approx(float(scene.seed), abs=1e-5)
         assert float(arr[2]) == pytest.approx(float(scene.chaos), abs=1e-5)
         assert float(arr[3]) == pytest.approx(float(scene.hue), abs=1e-5)
+        assert float(arr[4]) == pytest.approx(float(scene.chaos_clock), abs=1e-5)
+
+    def test_from_array_backwards_compatible(self):
+        """Old 4-element presets should still load."""
+        scene = Scene()
+        old_arr = np.array([5.0, 1.5, 0.8, 3.14], dtype=np.float32)
+        scene.from_array(old_arr)
+        assert float(scene.t) == pytest.approx(5.0, abs=1e-5)
+        assert float(scene.chaos_clock) == pytest.approx(0.0)
