@@ -54,9 +54,9 @@ class TestSceneUpdate:
         scene = Scene()
         # At t=0, chaos_clock = 0
         assert float(scene.chaos_clock) == pytest.approx(0.0)
-        # Advance to t=15 → (15/30)^2 = 0.25
+        # Advance to t=15 → (15/30)^0.5 ≈ 0.7071
         scene.update(15.0)
-        assert float(scene.chaos_clock) == pytest.approx(0.25, abs=1e-4)
+        assert float(scene.chaos_clock) == pytest.approx(0.7071, abs=1e-3)
 
     def test_chaos_clock_reaches_one(self):
         scene = Scene()

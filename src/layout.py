@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 
 WIDTH = 128
@@ -57,14 +58,27 @@ def compute_noise_positions(
     screen_w: int,
     screen_h: int,
 ) -> list[tuple[int, int]]:
-    """Compute (x, y) for noise windows scattered randomly on screen."""
+    """Compute (x, y) for noise windows in concentric rings around screen center."""
     count = max(letter_count * 2, 10)
+    cx = screen_x + screen_w // 2
+    cy = screen_y + screen_h // 2
+    half_w = screen_w // 2
+    half_h = screen_h // 2
+    min_x = screen_x
     max_x = screen_x + screen_w - WIDTH
+    min_y = screen_y
     max_y = screen_y + screen_h - HEIGHT
-    return [
-        (random.randint(screen_x, max_x), random.randint(screen_y, max_y))
-        for _ in range(count)
-    ]
+
+    results: list[tuple[int, int]] = []
+    for i in range(count):
+        angle = (2.0 * math.pi * i / count) + random.uniform(-0.3, 0.3)
+        ring = 0.55 + 0.30 * (i % 2) + random.uniform(-0.08, 0.08)
+        rx = int(cx + half_w * ring * math.cos(angle))
+        ry = int(cy + half_h * ring * math.sin(angle))
+        rx = max(min_x, min(rx, max_x))
+        ry = max(min_y, min(ry, max_y))
+        results.append((rx, ry))
+    return results
 
 
 def assign_spawn_times(

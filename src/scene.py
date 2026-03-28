@@ -18,10 +18,15 @@ class Scene:
     def update(self, dt: float) -> None:
         self.t += dt
         t = float(self.t)
-        self.chaos_clock = np.float32(min(1.0, (t / CHAOS_RAMP_SECONDS) ** 2))
+        self.chaos_clock = np.float32(min(1.0, (t / CHAOS_RAMP_SECONDS) ** 0.5))
         self.seed = np.float32(float(self.seed) + dt * 0.1)
-        self.chaos = np.float32((0.5 + 0.5 * np.sin(t * 0.7)) * float(self.chaos_clock))
-        self.hue = np.float32((float(self.hue) + dt * 0.15) % (2.0 * np.pi))
+        self.chaos = np.float32(
+            0.15 + (0.5 + 0.5 * np.sin(t * 0.7)) * float(self.chaos_clock) * 0.85
+        )
+        self.hue = np.float32(
+            (float(self.hue) + dt * (0.4 + float(self.chaos_clock) * 0.6))
+            % (2.0 * np.pi)
+        )
 
     def get_uniforms(self) -> dict[str, float]:
         return {

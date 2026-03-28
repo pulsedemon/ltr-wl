@@ -76,7 +76,7 @@ float map(vec3 p) {
 
     // Displace with noise (escalates with chaos clock)
     float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 5)
-              * u_chaos * (1.0 + u_chaos_clock * 2.0);
+              * (0.15 + u_chaos * (1.0 + u_chaos_clock * 2.0));
 
     // Combine primitives
     float d1 = sdSphere(p, 0.8 + 0.2 * sin(t * 1.3)) + n * 0.4;
@@ -139,7 +139,7 @@ void main() {
         // Color cycling (hue shifts faster with chaos)
         float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t * 0.1
                               + u_chaos_clock * 0.3);
-        col = hsv2rgb(vec3(hue_val, 0.8, 0.9));
+        col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
         col *= (diff * 0.7 + 0.3) * ao;
         col += spec * vec3(1.0, 0.9, 0.8) * 0.5;
 
@@ -152,17 +152,17 @@ void main() {
         // Background: dark with noise
         float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 4);
         float hue_bg = fract(u_hue / 6.2832 + 0.5);
-        col = hsv2rgb(vec3(hue_bg, 0.6, bg_noise * 0.3));
+        col = hsv2rgb(vec3(hue_bg, 0.7, 0.05 + bg_noise * 0.4));
     }
 
     // Vignette
-    float vig = 1.0 - 0.4 * length(v_uv - 0.5);
+    float vig = 1.0 - 0.25 * length(v_uv - 0.5);
     col *= vig;
 
     // White flash at high chaos
-    if (u_chaos_clock > 0.8) {
+    if (u_chaos_clock > 0.7) {
         float flash = hash(vec3(floor(u_time * 60.0), 0.0, 0.0));
-        if (flash < 0.01) col = vec3(1.0);
+        if (flash < 0.03) col = vec3(1.0);
     }
 
     frag_color = vec4(col, 1.0);

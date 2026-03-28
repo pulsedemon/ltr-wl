@@ -131,36 +131,36 @@ void main() {
     );
 
     // --- Scanlines (deepen with chaos) ---
-    float scan_base = 0.8 - u_chaos_clock * 0.4;
-    float scan_depth = 0.2 + u_chaos_clock * 0.3;
+    float scan_base = 0.9 - u_chaos_clock * 0.2;
+    float scan_depth = 0.1 + u_chaos_clock * 0.2;
     float scanline = scan_base + scan_depth * sin((uv.y * u_resolution.y * 1.5) + t * 5.0 + seed * 20.0);
     col *= scanline;
 
     // --- Static noise (escalates with chaos) ---
-    float noise_intensity = min(0.6, (0.1 + 0.15 * sin(t * 2.3 + seed * 7.0))
+    float noise_intensity = min(0.3, (0.05 + 0.08 * sin(t * 2.3 + seed * 7.0))
                                      * (1.0 + u_chaos_clock * 3.0));
     float noise = hash(uv * u_resolution + vec2(t * 100.0, seed)) * noise_intensity;
-    col += vec3(noise);
+    col += noise * mix(vec3(1.0), base_color, 0.7);
 
     // --- Brightness flicker (wilder with chaos) ---
-    float flick_base = 0.7 - u_chaos_clock * 0.4;
-    float flick_depth = 0.3 + u_chaos_clock * 0.3;
+    float flick_base = 0.85 - u_chaos_clock * 0.2;
+    float flick_depth = 0.15 + u_chaos_clock * 0.2;
     float flicker = flick_base + flick_depth * sin(t * 8.0 + seed * 13.0)
                                              * sin(t * 13.0 + seed * 5.0);
     col *= flicker;
 
     // --- Slight background glow so the TV isn't fully black ---
-    float bg = 0.03 + 0.02 * sin(t * 1.5 + seed);
-    col = max(col, vec3(bg) * base_color * 0.3);
+    float bg = 0.08 + 0.04 * sin(t * 1.5 + seed);
+    col = max(col, vec3(bg) * base_color);
 
     // --- CRT vignette (strengthens with chaos) ---
-    float vig = 1.0 - (0.5 + u_chaos_clock * 0.3) * length(uv - 0.5);
+    float vig = 1.0 - (0.3 + u_chaos_clock * 0.15) * length(uv - 0.5);
     col *= vig;
 
     // White flash at high chaos
-    if (u_chaos_clock > 0.8) {
+    if (u_chaos_clock > 0.7) {
         float flash = hash(vec2(floor(t * 60.0), 0.0));
-        if (flash < 0.01) col = vec3(1.0);
+        if (flash < 0.03) col = vec3(1.0);
     }
 
     frag_color = vec4(col, 1.0);
