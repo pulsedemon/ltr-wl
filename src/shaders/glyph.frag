@@ -111,18 +111,61 @@ void main() {
     float t = u_time;
     float seed = u_seed;
 
+    // --- Horizontal band displacement (TV roll) ---
+    float band_id = floor(uv.y * 10.0);
+    float band_active = step(0.8 - u_chaos_clock * 0.4,
+                             hash(vec2(band_id, floor(t * 6.0) + seed)));
+    float band_shift = (hash(vec2(band_id, floor(t * 12.0))) - 0.5)
+                       * 0.1 * u_chaos_clock * band_active;
+
+    // --- Block glitch (rectangular region displacement) ---
+    vec2 glitch_uv = uv;
+    glitch_uv.x += band_shift;
+
+    if (u_chaos_clock > 0.2) {
+        float block_time = floor(t * 8.0);
+        for (int i = 0; i < 4; i++) {
+            float block_seed = hash(vec2(block_time, float(i) + seed));
+            if (block_seed > 1.0 - u_chaos_clock * 0.3) {
+                float bx = hash(vec2(float(i) * 7.0, block_time));
+                float by = hash(vec2(float(i) * 13.0, block_time));
+                float bw = 0.1 + hash(vec2(float(i) * 3.0, block_time)) * 0.3;
+                float bh = 0.05 + hash(vec2(float(i) * 5.0, block_time)) * 0.15;
+
+                if (uv.x > bx && uv.x < bx + bw && uv.y > by && uv.y < by + bh) {
+                    float shift = (hash(vec2(block_time, float(i) * 17.0)) - 0.5) * 0.2;
+                    glitch_uv.x += shift;
+                }
+            }
+        }
+    }
+
     // --- Glitch: RGB channel split (escalates with chaos) ---
     float split_amt = (0.015 + 0.01 * sin(t * 3.7 + seed * 10.0))
                       * (1.0 + u_chaos_clock * 4.0);
     vec2 offset_r = vec2(split_amt * sin(t * 5.1 + seed), split_amt * cos(t * 3.3));
     vec2 offset_b = vec2(-split_amt * cos(t * 4.7), split_amt * sin(t * 6.1 + seed));
 
-    float glyph_r = get_glyph(uv + offset_r, ch);
-    float glyph_g = get_glyph(uv, ch);
-    float glyph_b = get_glyph(uv + offset_b, ch);
+    float glyph_r = get_glyph(glitch_uv + offset_r, ch);
+    float glyph_g = get_glyph(glitch_uv, ch);
+    float glyph_b = get_glyph(glitch_uv + offset_b, ch);
 
-    // --- Base color from hue ---
+    // --- Base color from hue + neon palette blend ---
     vec3 base_color = hsv2rgb(vec3(u_hue / 6.2832, 0.9, 1.0));
+
+    // Neon palette (thisisnotavirus-inspired)
+    vec3 neon_colors[5] = vec3[5](
+        vec3(0.0, 1.0, 1.0),     // cyan
+        vec3(1.0, 0.0, 1.0),     // magenta
+        vec3(0.8, 1.0, 0.0),     // lime
+        vec3(1.0, 0.843, 0.0),   // gold
+        vec3(0.541, 0.169, 0.886) // blue-violet
+    );
+    float neon_idx = fract(u_hue / 6.2832 * 5.0 + seed * 0.1);
+    int ni = int(floor(neon_idx * 5.0)) % 5;
+    int ni2 = (ni + 1) % 5;
+    vec3 neon_col = mix(neon_colors[ni], neon_colors[ni2], fract(neon_idx * 5.0));
+    base_color = mix(base_color, neon_col, u_chaos_clock * 0.5);
 
     vec3 col = vec3(
         glyph_r * base_color.r,
@@ -136,11 +179,19 @@ void main() {
     float scanline = scan_base + scan_depth * sin((uv.y * u_resolution.y * 1.5) + t * 5.0 + seed * 20.0);
     col *= scanline;
 
-    // --- Static noise (escalates with chaos) ---
+    // --- Colored static noise (TVStaticLoading-inspired, escalates with chaos) ---
     float noise_intensity = min(0.3, (0.05 + 0.08 * sin(t * 2.3 + seed * 7.0))
                                      * (1.0 + u_chaos_clock * 3.0));
-    float noise = hash(uv * u_resolution + vec2(t * 100.0, seed)) * noise_intensity;
-    col += noise * mix(vec3(1.0), base_color, 0.7);
+    float noise_val = hash(uv * u_resolution + vec2(t * 100.0, seed));
+    float is_color_static = step(0.85, hash(uv * u_resolution + vec2(t * 101.0, seed + 1.0)));
+    vec3 noise_color = mix(
+        vec3(noise_val),
+        vec3(hash(uv * u_resolution + vec2(t * 102.0, seed)),
+             hash(uv * u_resolution + vec2(t * 103.0, seed)),
+             hash(uv * u_resolution + vec2(t * 104.0, seed))),
+        is_color_static * u_chaos_clock
+    ) * noise_intensity;
+    col += noise_color;
 
     // --- Brightness flicker (wilder with chaos) ---
     float flick_base = 0.85 - u_chaos_clock * 0.2;

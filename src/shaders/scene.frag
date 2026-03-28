@@ -62,6 +62,27 @@ vec3 hsv2rgb(vec3 c) {
     return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
 
+// --- Neon palette (thisisnotavirus-inspired) ---
+
+vec3 neon_palette(float t) {
+    // cyan, magenta, lime, gold, blue-violet
+    vec3 c0 = vec3(0.0, 1.0, 1.0);
+    vec3 c1 = vec3(1.0, 0.0, 1.0);
+    vec3 c2 = vec3(0.8, 1.0, 0.0);
+    vec3 c3 = vec3(1.0, 0.843, 0.0);
+    vec3 c4 = vec3(0.541, 0.169, 0.886);
+
+    float idx = fract(t) * 5.0;
+    int i0 = int(floor(idx));
+    float f = fract(idx);
+
+    if (i0 == 0) return mix(c0, c1, f);
+    if (i0 == 1) return mix(c1, c2, f);
+    if (i0 == 2) return mix(c2, c3, f);
+    if (i0 == 3) return mix(c3, c4, f);
+    return mix(c4, c0, f);
+}
+
 // --- raymarching ---
 
 float map(vec3 p) {
@@ -94,9 +115,20 @@ vec3 calcNormal(vec3 p) {
     ));
 }
 
-void main() {
-    vec2 uv = (v_uv * 2.0 - 1.0);
+// --- Render scene at a given screen UV ---
+
+vec3 renderScene(vec2 screen_uv) {
+    vec2 uv = (screen_uv * 2.0 - 1.0);
     uv.x *= u_resolution.x / u_resolution.y;
+
+    // Horizontal band displacement (TV glitch bands)
+    float band_height = 0.1 + 0.05 * sin(u_time * 0.3 + u_seed);
+    float band_id = floor(uv.y / band_height);
+    float band_active = step(0.7 - u_chaos_clock * 0.5,
+                             hash(vec3(band_id, floor(u_time * 4.0), u_seed)));
+    float band_shift = (hash(vec3(band_id, floor(u_time * 8.0), u_seed * 2.0)) - 0.5)
+                       * 0.15 * u_chaos_clock * band_active;
+    uv.x += band_shift;
 
     // Camera with wobble (escalates with chaos clock)
     float wobble_freq = 0.4 * (1.0 + u_chaos_clock);
@@ -139,7 +171,12 @@ void main() {
         // Color cycling (hue shifts faster with chaos)
         float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t * 0.1
                               + u_chaos_clock * 0.3);
-        col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
+        vec3 hsv_col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
+
+        // Neon palette blend (thisisnotavirus-inspired)
+        vec3 neon_col = neon_palette(hue_val + u_chaos_clock * 0.5);
+        col = mix(hsv_col, neon_col, u_chaos_clock * 0.6);
+
         col *= (diff * 0.7 + 0.3) * ao;
         col += spec * vec3(1.0, 0.9, 0.8) * 0.5;
 
@@ -149,15 +186,51 @@ void main() {
                                      uv.y * 60.0 - u_time * 8.0,
                                      (uv.x + uv.y) * 40.0));
     } else {
-        // Background: dark with noise
+        // Background: corruption pattern (thisisnotavirus void-inspired)
         float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 4);
-        float hue_bg = fract(u_hue / 6.2832 + 0.5);
-        col = hsv2rgb(vec3(hue_bg, 0.7, 0.05 + bg_noise * 0.4));
+
+        // Concentric corruption rings
+        float dist = length(uv);
+        float ring = sin(dist * 20.0 - u_time * 3.0 + bg_noise * 6.0) * 0.5 + 0.5;
+        ring *= smoothstep(0.0, 0.3, u_chaos_clock);
+
+        // Energy veins
+        float vein = smoothstep(0.48, 0.5, bg_noise + 0.1 * sin(u_time * 2.0));
+        vein *= u_chaos_clock;
+
+        float hue_bg = fract(u_hue / 6.2832 + 0.5 + ring * 0.3);
+        col = hsv2rgb(vec3(hue_bg, 0.9, 0.05 + bg_noise * 0.3 + ring * 0.15));
+
+        // Additive neon glow from corruption
+        col += neon_palette(hue_bg + u_time * 0.1) * vein * 0.3;
+        col += vec3(0.0, 1.0, 1.0) * ring * 0.05;
     }
 
     // Vignette
-    float vig = 1.0 - 0.25 * length(v_uv - 0.5);
+    float vig = 1.0 - 0.25 * length(screen_uv - 0.5);
     col *= vig;
+
+    return col;
+}
+
+void main() {
+    // Chromatic aberration (escalates with chaos)
+    float ca = 0.005 * (1.0 + u_chaos_clock * 6.0);
+    vec2 ca_dir = vec2(cos(u_time * 2.1 + u_seed), sin(u_time * 1.7)) * ca;
+
+    vec3 col;
+    col.r = renderScene(v_uv + ca_dir).r;
+    col.g = renderScene(v_uv).g;
+    col.b = renderScene(v_uv - ca_dir).b;
+
+    // Posterization (retro color banding, escalates with chaos)
+    float levels = mix(16.0, 4.0, u_chaos_clock);
+    col = floor(col * levels + 0.5) / levels;
+
+    // Scanlines (CRT feel)
+    float scan_intensity = 0.06 + u_chaos_clock * 0.12;
+    float scanline = 1.0 - scan_intensity * step(0.5, fract(v_uv.y * u_resolution.y * 0.5));
+    col *= scanline;
 
     // White flash at high chaos
     if (u_chaos_clock > 0.7) {
