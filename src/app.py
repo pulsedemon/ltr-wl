@@ -98,9 +98,7 @@ def run(
 
     # --- Compute layout ---
     letter_positions = layout.compute_letter_positions(text, sx, sy, sw, sh)
-    noise_positions = layout.compute_noise_positions(
-        len(letter_positions), sx, sy, sw, sh
-    )
+    noise_positions = layout.compute_noise_positions(letter_positions, sx, sy, sw, sh)
     noise_times, letter_times = layout.assign_spawn_times(
         len(noise_positions), len(letter_positions)
     )

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import random
 
 WIDTH = 128
@@ -52,32 +51,40 @@ def compute_letter_positions(
 
 
 def compute_noise_positions(
-    letter_count: int,
+    letter_positions: list[tuple[str, int, int]],
     screen_x: int,
     screen_y: int,
     screen_w: int,
     screen_h: int,
 ) -> list[tuple[int, int]]:
-    """Compute (x, y) for noise windows in concentric rings around screen center."""
-    count = max(letter_count * 2, 10)
-    cx = screen_x + screen_w // 2
-    cy = screen_y + screen_h // 2
-    half_w = screen_w // 2
-    half_h = screen_h // 2
-    min_x = screen_x
-    max_x = screen_x + screen_w - WIDTH
-    min_y = screen_y
-    max_y = screen_y + screen_h - HEIGHT
+    """Fill every grid cell not occupied by a letter with a noise window."""
+    tile = WIDTH + GAP
+    cols = max(1, screen_w // tile)
+    rows = max(1, screen_h // tile)
+
+    # Center the grid on screen
+    grid_w = cols * tile - GAP
+    grid_h = rows * tile - GAP
+    origin_x = screen_x + (screen_w - grid_w) // 2
+    origin_y = screen_y + (screen_h - grid_h) // 2
+
+    # Build set of grid cells occupied by letters (snap to nearest cell)
+    occupied: set[tuple[int, int]] = set()
+    for _ch, lx, ly in letter_positions:
+        col = round((lx - origin_x) / tile)
+        row = round((ly - origin_y) / tile)
+        occupied.add((col, row))
 
     results: list[tuple[int, int]] = []
-    for i in range(count):
-        angle = (2.0 * math.pi * i / count) + random.uniform(-0.3, 0.3)
-        ring = 0.55 + 0.30 * (i % 2) + random.uniform(-0.08, 0.08)
-        rx = int(cx + half_w * ring * math.cos(angle))
-        ry = int(cy + half_h * ring * math.sin(angle))
-        rx = max(min_x, min(rx, max_x))
-        ry = max(min_y, min(ry, max_y))
-        results.append((rx, ry))
+    for row in range(rows):
+        for col in range(cols):
+            if (col, row) in occupied:
+                continue
+            x = origin_x + col * tile + random.randint(-JITTER, JITTER)
+            y = origin_y + row * tile + random.randint(-JITTER, JITTER)
+            results.append((x, y))
+
+    random.shuffle(results)
     return results
 
 
@@ -87,10 +94,10 @@ def assign_spawn_times(
 ) -> tuple[list[float], list[float]]:
     """Return (noise_times, letter_times) for staggered window spawning.
 
-    Noise: random times in [0.0, 0.4]
-    Letters: evenly spaced in [0.3, 0.6], left-to-right order
+    Noise: random times in [0.0, 5.0], filling the screen over 5 seconds
+    Letters: evenly spaced in [0.3, 0.6], appearing early
     """
-    noise_times = sorted(random.uniform(0.0, 0.4) for _ in range(noise_count))
+    noise_times = sorted(random.uniform(0.0, 5.0) for _ in range(noise_count))
     if letter_count <= 1:
         letter_times = [0.3][:letter_count]
     else:

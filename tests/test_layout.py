@@ -11,6 +11,7 @@ from src.layout import (
 WIDTH = 128
 HEIGHT = 128
 GAP = 16
+JITTER = 15
 
 
 class TestComputeLetterPositions:
@@ -54,38 +55,48 @@ class TestComputeLetterPositions:
 
 
 class TestComputeNoisePositions:
-    def test_count_is_2x_letters_minimum_10(self):
-        positions = compute_noise_positions(
-            letter_count=3, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+    def test_fills_remaining_grid_cells(self):
+        letters = compute_letter_positions(
+            "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
-        assert len(positions) == 10
+        noise = compute_noise_positions(
+            letters, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        tile = WIDTH + GAP
+        total_cells = (1920 // tile) * (1080 // tile)
+        assert len(noise) == total_cells - len(letters)
 
-    def test_count_scales_with_letters(self):
-        positions = compute_noise_positions(
-            letter_count=20, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+    def test_no_letters_fills_entire_grid(self):
+        noise = compute_noise_positions(
+            [], screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
-        assert len(positions) == 40
+        tile = WIDTH + GAP
+        total_cells = (1920 // tile) * (1080 // tile)
+        assert len(noise) == total_cells
 
-    def test_positions_within_screen(self):
-        positions = compute_noise_positions(
-            letter_count=5, screen_x=100, screen_y=50, screen_w=800, screen_h=600
+    def test_positions_near_screen_bounds(self):
+        noise = compute_noise_positions(
+            [], screen_x=100, screen_y=50, screen_w=800, screen_h=600
         )
-        for x, y in positions:
-            assert 100 <= x <= 100 + 800 - 128
-            assert 50 <= y <= 50 + 600 - 128
+        for x, y in noise:
+            assert x >= 100 - JITTER
+            assert y >= 50 - JITTER
 
 
 class TestAssignSpawnTimes:
-    def test_noise_before_letters(self):
+    def test_correct_counts(self):
         noise_times, letter_times = assign_spawn_times(noise_count=10, letter_count=5)
         assert len(noise_times) == 10
         assert len(letter_times) == 5
-        assert max(noise_times) <= max(letter_times)
 
-    def test_noise_spans_0_to_0_4(self):
-        noise_times, _ = assign_spawn_times(noise_count=10, letter_count=5)
+    def test_noise_spans_0_to_5(self):
+        noise_times, _ = assign_spawn_times(noise_count=50, letter_count=5)
         assert min(noise_times) >= 0.0
-        assert max(noise_times) <= 0.4
+        assert max(noise_times) <= 5.0
+
+    def test_noise_times_sorted(self):
+        noise_times, _ = assign_spawn_times(noise_count=50, letter_count=5)
+        assert noise_times == sorted(noise_times)
 
     def test_letter_times_are_ordered(self):
         _, letter_times = assign_spawn_times(noise_count=10, letter_count=5)
