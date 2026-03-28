@@ -7,6 +7,7 @@ import random
 import time as _time
 from collections import deque
 from dataclasses import dataclass
+from typing import Literal
 
 import glfw
 import moderngl as _mgl
@@ -24,7 +25,7 @@ HEIGHT = 128
 class WindowState:
     """Per-window metadata for rendering and spawning."""
 
-    kind: str  # "letter" or "noise"
+    kind: Literal["letter", "noise"]
     x: int
     y: int
     char: str  # the character (letter windows only, "" for noise)
@@ -36,7 +37,7 @@ class WindowState:
     drift_phase_x: float = 0.0
     drift_phase_y: float = 0.0
     glitch_frames_remaining: int = 0
-    glitch_mode: str = ""
+    glitch_mode: Literal["black", "static", "freeze", ""] = ""
     mutate_frames_remaining: int = 0
     window: object | None = None
     renderer: Renderer | None = None
@@ -69,7 +70,11 @@ def _spawn_window(ws: WindowState) -> bool:
     _mgl._store.default_context = None  # type: ignore[attr-defined]
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
-    ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
+    try:
+        ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
+    except Exception:
+        glfw.destroy_window(win)
+        return False
     ws.window = win
     return True
 
@@ -97,8 +102,10 @@ def run(
     sx, sy, sw, sh = glfw.get_monitor_workarea(monitor)
 
     # --- Compute layout ---
-    letter_positions = layout.compute_letter_positions(text, sx, sy, sw, sh)
-    noise_positions = layout.compute_noise_positions(letter_positions, sx, sy, sw, sh)
+    letter_positions, occupied_cells = layout.compute_letter_positions(
+        text, sx, sy, sw, sh
+    )
+    noise_positions = layout.compute_noise_positions(occupied_cells, sx, sy, sw, sh)
     noise_times, letter_times = layout.assign_spawn_times(
         len(noise_positions), len(letter_positions)
     )
@@ -160,12 +167,20 @@ def run(
         if key in (glfw.KEY_ESCAPE, glfw.KEY_Q):
             should_quit = True
         elif key == glfw.KEY_S:
-            io_npy.save_preset("preset.npy", scene.to_array())
+            try:
+                io_npy.save_preset("preset.npy", scene.to_array())
+            except OSError as exc:
+                print(f"Failed to save preset: {exc}")
         elif key == glfw.KEY_F and active:
             ws0 = active[0]
             if ws0.window and ws0.renderer:
-                glfw.make_context_current(ws0.window)
-                io_npy.dump_framebuffer(ws0.renderer.ctx, "frame.npy", WIDTH, HEIGHT)
+                try:
+                    glfw.make_context_current(ws0.window)
+                    io_npy.dump_framebuffer(
+                        ws0.renderer.ctx, "frame.npy", WIDTH, HEIGHT
+                    )
+                except OSError as exc:
+                    print(f"Failed to dump frame: {exc}")
 
     # --- main loop ---
     start_time = glfw.get_time()
@@ -177,147 +192,155 @@ def run(
 
     _t0 = _t_poll = _t_chaos = 0.0
 
-    while not should_quit:
-        if profile:
-            _t0 = _time.perf_counter()
+    try:
+        while not should_quit:
+            if profile:
+                _t0 = _time.perf_counter()
 
-        glfw.poll_events()
+            glfw.poll_events()
 
-        now = glfw.get_time()
-        dt = now - last_time
-        last_time = now
-        elapsed = now - start_time
+            now = glfw.get_time()
+            dt = now - last_time
+            last_time = now
+            elapsed = now - start_time
 
-        if profile:
-            _t_poll = _time.perf_counter()
+            if profile:
+                _t_poll = _time.perf_counter()
 
-        # Spawn pending windows
-        while pending and pending[0].spawn_time <= elapsed:
-            ws = pending.popleft()
-            if _spawn_window(ws):
-                glfw.set_key_callback(ws.window, on_key)
-                active.append(ws)
+            # Spawn pending windows
+            while pending and pending[0].spawn_time <= elapsed:
+                ws = pending.popleft()
+                if _spawn_window(ws):
+                    glfw.set_key_callback(ws.window, on_key)
+                    active.append(ws)
 
-                if not on_top_set:
-                    macos_always_on_top.ensure_on_top(ws.window)
-                    on_top_set = True
+            # Elevate all windows after spawning completes
+            if not on_top_set and not pending:
+                if active and active[0].window:
+                    macos_always_on_top.ensure_on_top(active[0].window)
+                on_top_set = True
 
-        if any(glfw.window_should_close(ws.window) for ws in active if ws.window):
-            break
+            if any(glfw.window_should_close(ws.window) for ws in active if ws.window):
+                break
 
-        scene.update(dt)
-        cc = float(scene.chaos_clock)
-        t_now = float(scene.t)
+            scene.update(dt)
+            cc = float(scene.chaos_clock)
+            t_now = float(scene.t)
 
-        # --- Chaos behaviors ---
-        respawn_list: list[int] = []
-        for idx, ws in enumerate(active):
-            if not ws.window or not ws.renderer:
-                continue
+            # --- Chaos behaviors ---
+            respawn_list: list[int] = []
+            for idx, ws in enumerate(active):
+                if not ws.window or not ws.renderer:
+                    continue
 
-            # Window drift (skip when amplitude < 1 pixel)
-            amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
-            if amp >= 1.0:
-                dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
-                dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
-                glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
+                # Window drift (skip when amplitude < 1 pixel)
+                amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
+                if amp >= 1.0:
+                    dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
+                    dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
+                    glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
 
-            # Message mutation (letter windows only)
-            if ws.kind == "letter":
-                if ws.mutate_frames_remaining > 0:
-                    ws.mutate_frames_remaining -= 1
-                    if ws.mutate_frames_remaining == 0:
-                        ws.char = ws.original_char
-                elif cc > 0.0 and random.random() < cc * 0.01:
-                    ws.char = chr(random.randint(33, 90))
-                    ws.mutate_frames_remaining = random.randint(15, 30)
+                # Message mutation (letter windows only)
+                if ws.kind == "letter":
+                    if ws.mutate_frames_remaining > 0:
+                        ws.mutate_frames_remaining -= 1
+                        if ws.mutate_frames_remaining == 0:
+                            ws.char = ws.original_char
+                    elif cc > 0.0 and random.random() < cc * 0.01:
+                        ws.char = chr(random.randint(33, 90))
+                        ws.mutate_frames_remaining = random.randint(15, 30)
 
-            # Noise respawning
-            if ws.kind == "noise" and cc > 0.0 and random.random() < cc * 0.005:
-                respawn_list.append(idx)
+                # Noise respawning
+                if ws.kind == "noise" and cc > 0.0 and random.random() < cc * 0.005:
+                    respawn_list.append(idx)
 
-        # Process noise respawns
-        for idx in reversed(respawn_list):
-            ws = active[idx]
-            if ws.window and ws.renderer:
-                glfw.make_context_current(ws.window)
-                ws.renderer.release()
-                glfw.destroy_window(ws.window)
-            new_ws = WindowState(
-                kind="noise",
-                x=random.randint(sx, sx + sw - WIDTH),
-                y=random.randint(sy, sy + sh - HEIGHT),
-                char="",
-                original_char="",
-                seed=random.uniform(0.0, 100.0),
-                hue_offset=random.uniform(0.0, 2.0 * math.pi),
-                speed=random.uniform(0.5, 2.0),
-                spawn_time=0.0,
-                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
-                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
-            )
-            if _spawn_window(new_ws):
-                glfw.set_key_callback(new_ws.window, on_key)
+            # Process noise respawns
+            for idx in reversed(respawn_list):
+                ws = active[idx]
+                if ws.window and ws.renderer:
+                    glfw.make_context_current(ws.window)
+                    ws.renderer.release()
+                    glfw.destroy_window(ws.window)
+                ws.window = None
+                ws.renderer = None
+                new_ws = WindowState(
+                    kind="noise",
+                    x=random.randint(sx, sx + sw - WIDTH),
+                    y=random.randint(sy, sy + sh - HEIGHT),
+                    char="",
+                    original_char="",
+                    seed=random.uniform(0.0, 100.0),
+                    hue_offset=random.uniform(0.0, 2.0 * math.pi),
+                    speed=random.uniform(0.5, 2.0),
+                    spawn_time=0.0,
+                    drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
+                    drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
+                )
+                if _spawn_window(new_ws):
+                    glfw.set_key_callback(new_ws.window, on_key)
                 active[idx] = new_ws
 
-        if profile:
-            _t_chaos = _time.perf_counter()
+            if profile:
+                _t_chaos = _time.perf_counter()
 
-        # --- Render ---
-        base_uniforms = scene.get_uniforms()
-        for ws in active:
-            if not ws.window or not ws.renderer:
-                continue
+            # --- Render ---
+            base_uniforms = scene.get_uniforms()
+            for ws in active:
+                if not ws.window or not ws.renderer:
+                    continue
 
-            # Frame-skip noise windows (render every other frame)
-            if ws.kind == "noise" and (frame_number + id(ws)) % 2 != 0:
-                continue
+                # Frame-skip noise windows (render every other frame)
+                if ws.kind == "noise" and (frame_number + id(ws)) % 2 != 0:
+                    continue
 
-            glfw.make_context_current(ws.window)
+                glfw.make_context_current(ws.window)
 
-            # Glitch-out handling
-            if ws.glitch_frames_remaining > 0:
-                ws.glitch_frames_remaining -= 1
-                if ws.glitch_mode == "black":
-                    ws.renderer.ctx.clear(0.0, 0.0, 0.0)
-                elif ws.glitch_mode == "static":
-                    g = random.random() * 0.5
-                    ws.renderer.ctx.clear(g, g, g)
-                # "freeze" = skip draw, keep last frame
+                # Glitch-out handling
+                if ws.glitch_frames_remaining > 0:
+                    ws.glitch_frames_remaining -= 1
+                    if ws.glitch_mode == "black":
+                        ws.renderer.ctx.clear(0.0, 0.0, 0.0)
+                    elif ws.glitch_mode == "static":
+                        g = random.random() * 0.5
+                        ws.renderer.ctx.clear(g, g, g)
+                    # "freeze" = skip draw, keep last frame
+                    glfw.swap_buffers(ws.window)
+                    continue
+
+                if cc > 0.0 and random.random() < cc * 0.02:
+                    ws.glitch_frames_remaining = random.randint(5, 15)
+                    ws.glitch_mode = random.choice(["black", "static", "freeze"])
+
+                uniforms = _make_uniforms(base_uniforms, ws)
+                ws.renderer.draw(uniforms)
                 glfw.swap_buffers(ws.window)
-                continue
 
-            if cc > 0.0 and random.random() < cc * 0.02:
-                ws.glitch_frames_remaining = random.randint(5, 15)
-                ws.glitch_mode = random.choice(["black", "static", "freeze"])
+            # --- FPS / profile ---
+            frame_number += 1
+            fps_frame_count += 1
+            if now - fps_timer >= 2.0:
+                fps = fps_frame_count / (now - fps_timer)
+                print(
+                    f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms"
+                    f"  windows: {len(active)}"
+                )
+                fps_frame_count = 0
+                fps_timer = now
 
-            uniforms = _make_uniforms(base_uniforms, ws)
-            ws.renderer.draw(uniforms)
-            glfw.swap_buffers(ws.window)
-
-        # --- FPS / profile ---
-        frame_number += 1
-        fps_frame_count += 1
-        if now - fps_timer >= 2.0:
-            fps = fps_frame_count / (now - fps_timer)
-            print(
-                f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms  windows: {len(active)}"
-            )
-            fps_frame_count = 0
-            fps_timer = now
-
-        if profile:
-            _t_render = _time.perf_counter()
-            print(
-                f"  poll={(_t_poll - _t0) * 1000:.1f}ms"
-                f"  chaos={(_t_chaos - _t_poll) * 1000:.1f}ms"
-                f"  render={(_t_render - _t_chaos) * 1000:.1f}ms"
-            )
-
-    # Cleanup
-    for ws in active:
-        if ws.window and ws.renderer:
-            glfw.make_context_current(ws.window)
-            ws.renderer.release()
-            glfw.destroy_window(ws.window)
-    glfw.terminate()
+            if profile:
+                _t_render = _time.perf_counter()
+                print(
+                    f"  poll={(_t_poll - _t0) * 1000:.1f}ms"
+                    f"  chaos={(_t_chaos - _t_poll) * 1000:.1f}ms"
+                    f"  render={(_t_render - _t_chaos) * 1000:.1f}ms"
+                )
+    finally:
+        for ws in active:
+            if ws.window and ws.renderer:
+                try:
+                    glfw.make_context_current(ws.window)
+                    ws.renderer.release()
+                    glfw.destroy_window(ws.window)
+                except Exception:
+                    pass
+        glfw.terminate()

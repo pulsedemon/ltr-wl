@@ -16,7 +16,7 @@ JITTER = 15
 
 class TestComputeLetterPositions:
     def test_single_char(self):
-        positions = compute_letter_positions(
+        positions, occupied = compute_letter_positions(
             "A", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         assert len(positions) == 1
@@ -24,51 +24,58 @@ class TestComputeLetterPositions:
         assert char == "A"
         assert abs(x - (1920 // 2 - WIDTH // 2)) <= 15
         assert abs(y - (1080 // 2 - HEIGHT // 2)) <= 15
+        assert len(occupied) == 1
 
     def test_spaces_are_skipped_in_output(self):
-        positions = compute_letter_positions(
+        positions, _occupied = compute_letter_positions(
             "A B", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         chars = [c for c, _, _ in positions]
         assert chars == ["A", "B"]
 
     def test_spaces_create_gaps_in_positions(self):
-        positions = compute_letter_positions(
+        positions, _occupied = compute_letter_positions(
             "A B", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         assert positions[1][1] > positions[0][1]
 
     def test_wraps_to_multiple_rows(self):
-        positions = compute_letter_positions(
+        positions, _occupied = compute_letter_positions(
             "ABCD", screen_x=0, screen_y=0, screen_w=400, screen_h=800
         )
         assert len(positions) == 4
         assert positions[0][2] < positions[2][2]
 
     def test_respects_screen_offset(self):
-        positions = compute_letter_positions(
+        positions, _occupied = compute_letter_positions(
             "A", screen_x=100, screen_y=50, screen_w=1920, screen_h=1080
         )
         _, x, y = positions[0]
         assert x >= 100
         assert y >= 50
 
+    def test_occupied_cells_match_positions(self):
+        positions, occupied = compute_letter_positions(
+            "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        assert len(occupied) == len(positions)
+
 
 class TestComputeNoisePositions:
     def test_fills_remaining_grid_cells(self):
-        letters = compute_letter_positions(
+        _positions, occupied = compute_letter_positions(
             "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         noise = compute_noise_positions(
-            letters, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+            occupied, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         tile = WIDTH + GAP
         total_cells = (1920 // tile) * (1080 // tile)
-        assert len(noise) == total_cells - len(letters)
+        assert len(noise) == total_cells - len(occupied)
 
     def test_no_letters_fills_entire_grid(self):
         noise = compute_noise_positions(
-            [], screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+            set(), screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         tile = WIDTH + GAP
         total_cells = (1920 // tile) * (1080 // tile)
@@ -76,7 +83,7 @@ class TestComputeNoisePositions:
 
     def test_positions_near_screen_bounds(self):
         noise = compute_noise_positions(
-            [], screen_x=100, screen_y=50, screen_w=800, screen_h=600
+            set(), screen_x=100, screen_y=50, screen_w=800, screen_h=600
         )
         for x, y in noise:
             assert x >= 100 - JITTER
@@ -106,3 +113,13 @@ class TestAssignSpawnTimes:
         _, letter_times = assign_spawn_times(noise_count=10, letter_count=5)
         assert min(letter_times) >= 0.3
         assert max(letter_times) <= 0.6
+
+    def test_zero_letters(self):
+        noise_times, letter_times = assign_spawn_times(noise_count=5, letter_count=0)
+        assert len(noise_times) == 5
+        assert letter_times == []
+
+    def test_single_letter(self):
+        noise_times, letter_times = assign_spawn_times(noise_count=5, letter_count=1)
+        assert len(noise_times) == 5
+        assert letter_times == [0.3]

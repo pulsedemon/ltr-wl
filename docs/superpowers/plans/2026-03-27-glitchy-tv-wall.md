@@ -1,3 +1,5 @@
+> **HISTORICAL:** This plan was written before implementation and does not reflect the final code. See the actual source files for current behavior.
+
 # Glitchy TV Wall Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

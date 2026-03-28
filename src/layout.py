@@ -16,11 +16,14 @@ def compute_letter_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> list[tuple[str, int, int]]:
+) -> tuple[list[tuple[str, int, int]], set[tuple[int, int]]]:
     """Compute (char, x, y) for each non-space character in text.
 
     Lays characters out in a centered grid with gaps for spaces and
     random jitter per window. Wraps to multiple rows if needed.
+
+    Returns (positions, occupied_cells) where occupied_cells is the set
+    of (col, row) grid cells taken by letters (pre-jitter).
     """
     tile = WIDTH + GAP
     max_cols = max(1, screen_w // tile)
@@ -38,20 +41,22 @@ def compute_letter_positions(
     origin_y = screen_y + (screen_h - grid_h) // 2
 
     result: list[tuple[str, int, int]] = []
+    occupied: set[tuple[int, int]] = set()
     for i, slot in enumerate(slots):
         if slot is None:
             continue
         col = i % max_cols
         row = i // max_cols
+        occupied.add((col, row))
         x = origin_x + col * tile + random.randint(-JITTER, JITTER)
         y = origin_y + row * tile + random.randint(-JITTER, JITTER)
         result.append((slot, x, y))
 
-    return result
+    return result, occupied
 
 
 def compute_noise_positions(
-    letter_positions: list[tuple[str, int, int]],
+    occupied_cells: set[tuple[int, int]],
     screen_x: int,
     screen_y: int,
     screen_w: int,
@@ -68,17 +73,10 @@ def compute_noise_positions(
     origin_x = screen_x + (screen_w - grid_w) // 2
     origin_y = screen_y + (screen_h - grid_h) // 2
 
-    # Build set of grid cells occupied by letters (snap to nearest cell)
-    occupied: set[tuple[int, int]] = set()
-    for _ch, lx, ly in letter_positions:
-        col = round((lx - origin_x) / tile)
-        row = round((ly - origin_y) / tile)
-        occupied.add((col, row))
-
     results: list[tuple[int, int]] = []
     for row in range(rows):
         for col in range(cols):
-            if (col, row) in occupied:
+            if (col, row) in occupied_cells:
                 continue
             x = origin_x + col * tile + random.randint(-JITTER, JITTER)
             y = origin_y + row * tile + random.randint(-JITTER, JITTER)
