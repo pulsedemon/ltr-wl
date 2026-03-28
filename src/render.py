@@ -1,5 +1,7 @@
 """ModernGL rendering: context, shader program, fullscreen quad, draw."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import moderngl
@@ -9,14 +11,20 @@ SHADER_DIR = Path(__file__).parent / "shaders"
 
 
 class Renderer:
-    def __init__(self, width: int = 128, height: int = 128) -> None:
+    def __init__(
+        self,
+        width: int = 128,
+        height: int = 128,
+        vert: str = "scene.vert",
+        frag: str = "scene.frag",
+    ) -> None:
         self.ctx = moderngl.create_context()
         self.ctx.enable(moderngl.NOTHING)
         self.width = width
         self.height = height
 
-        vert_src = (SHADER_DIR / "scene.vert").read_text()
-        frag_src = (SHADER_DIR / "scene.frag").read_text()
+        vert_src = (SHADER_DIR / vert).read_text()
+        frag_src = (SHADER_DIR / frag).read_text()
 
         self.prog = self.ctx.program(
             vertex_shader=vert_src,
@@ -30,7 +38,7 @@ class Renderer:
 
         self.prog["u_resolution"].value = (float(width), float(height))
 
-    def draw(self, uniforms: dict) -> None:
+    def draw(self, uniforms: dict[str, float]) -> None:
         self.ctx.clear(0.0, 0.0, 0.0)
         for name, value in uniforms.items():
             if name in self.prog:
