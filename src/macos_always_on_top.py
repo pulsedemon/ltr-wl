@@ -1,0 +1,58 @@
+"""macOS fallback to ensure the window stays above all others.
+
+Uses ctypes to call into the Objective-C runtime and set
+NSWindow.level = NSFloatingWindowLevel.  No-op on other platforms.
+"""
+
+import sys
+
+
+def ensure_on_top(glfw_window) -> None:
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+        import ctypes.util
+
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+
+        objc.objc_msgSend.restype = ctypes.c_void_p
+        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+        NSApp = objc.objc_msgSend(
+            objc.objc_getClass(b"NSApplication"),
+            objc.sel_registerName(b"sharedApplication"),
+        )
+
+        windows = objc.objc_msgSend(NSApp, objc.sel_registerName(b"windows"))
+        count = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+
+        # setLevel: expects an NSInteger argument
+        set_level_sel = objc.sel_registerName(b"setLevel:")
+        NSFloatingWindowLevel = 3
+
+        set_level = objc.objc_msgSend
+        set_level.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
+        set_level.restype = None
+
+        for i in range(count):
+            obj_at = objc.objc_msgSend
+            obj_at.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+            ]
+            obj_at.restype = ctypes.c_void_p
+            win = obj_at(
+                windows, objc.sel_registerName(b"objectAtIndex:"), i
+            )
+            set_level(win, set_level_sel, NSFloatingWindowLevel)
+
+    except Exception:
+        pass  # best-effort; GLFW_FLOATING should already work

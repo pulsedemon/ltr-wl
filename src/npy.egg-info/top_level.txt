@@ -1,0 +1,8 @@
+__init__
+__main__
+app
+io_npy
+macos_always_on_top
+render
+scene
+shaders

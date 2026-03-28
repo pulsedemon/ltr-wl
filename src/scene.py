@@ -1,0 +1,38 @@
+"""NumPy-driven animation state for the procedural scene."""
+
+import numpy as np
+
+
+class Scene:
+    def __init__(self) -> None:
+        self.t = np.float64(0.0)
+        self.seed = np.float32(np.random.uniform(0.0, 100.0))
+        self.chaos = np.float32(1.0)
+        self.hue = np.float32(0.0)
+
+    def update(self, dt: float) -> None:
+        self.t += dt
+        t = float(self.t)
+        self.seed = np.float32(float(self.seed) + dt * 0.1)
+        self.chaos = np.float32(0.5 + 0.5 * np.sin(t * 0.7))
+        self.hue = np.float32((float(self.hue) + dt * 0.15) % (2.0 * np.pi))
+
+    def get_uniforms(self) -> dict:
+        return {
+            "u_time": float(self.t),
+            "u_seed": float(self.seed),
+            "u_chaos": float(self.chaos),
+            "u_hue": float(self.hue),
+        }
+
+    def to_array(self) -> np.ndarray:
+        return np.array(
+            [float(self.t), float(self.seed), float(self.chaos), float(self.hue)],
+            dtype=np.float32,
+        )
+
+    def from_array(self, arr: np.ndarray) -> None:
+        self.t = np.float64(arr[0])
+        self.seed = np.float32(arr[1])
+        self.chaos = np.float32(arr[2])
+        self.hue = np.float32(arr[3])
