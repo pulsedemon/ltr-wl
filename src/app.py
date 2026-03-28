@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections import deque
 from dataclasses import dataclass
 
 import glfw
@@ -40,15 +41,15 @@ class WindowState:
     renderer: Renderer | None = None
 
 
-def _make_uniforms(scene: Scene, ws: WindowState) -> dict[str, float]:
-    """Build per-window uniforms from global scene state + window offsets."""
-    base = scene.get_uniforms()
-    base["u_seed"] = ws.seed
-    base["u_hue"] = (base["u_hue"] + ws.hue_offset) % (2.0 * math.pi)
-    base["u_time"] = base["u_time"] * ws.speed
+def _make_uniforms(base: dict[str, float], ws: WindowState) -> dict[str, float]:
+    """Build per-window uniforms from base scene uniforms + window offsets."""
+    u = base.copy()
+    u["u_seed"] = ws.seed
+    u["u_hue"] = (u["u_hue"] + ws.hue_offset) % (2.0 * math.pi)
+    u["u_time"] = u["u_time"] * ws.speed
     if ws.kind == "letter":
-        base["u_char"] = float(ord(ws.char))
-    return base
+        u["u_char"] = float(ord(ws.char))
+    return u
 
 
 def _spawn_window(ws: WindowState) -> bool:
@@ -98,10 +99,10 @@ def run(
     )
 
     # --- Build WindowState list ---
-    pending: list[WindowState] = []
+    pending_list: list[WindowState] = []
 
     for i, (x, y) in enumerate(noise_positions):
-        pending.append(
+        pending_list.append(
             WindowState(
                 kind="noise",
                 x=x,
@@ -118,7 +119,7 @@ def run(
         )
 
     for i, (ch, x, y) in enumerate(letter_positions):
-        pending.append(
+        pending_list.append(
             WindowState(
                 kind="letter",
                 x=x,
@@ -134,8 +135,9 @@ def run(
             )
         )
 
-    # Sort by spawn time
-    pending.sort(key=lambda ws: ws.spawn_time)
+    # Sort by spawn time, then convert to deque for O(1) popleft
+    pending_list.sort(key=lambda ws: ws.spawn_time)
+    pending: deque[WindowState] = deque(pending_list)
 
     active: list[WindowState] = []
 
@@ -175,7 +177,7 @@ def run(
 
         # Spawn pending windows
         while pending and pending[0].spawn_time <= elapsed:
-            ws = pending.pop(0)
+            ws = pending.popleft()
             if _spawn_window(ws):
                 glfw.set_key_callback(ws.window, on_key)
                 active.append(ws)
@@ -242,6 +244,7 @@ def run(
                 active[idx] = new_ws
 
         # --- Render ---
+        base_uniforms = scene.get_uniforms()
         for ws in active:
             if not ws.window or not ws.renderer:
                 continue
@@ -264,7 +267,7 @@ def run(
                 ws.glitch_frames_remaining = random.randint(5, 15)
                 ws.glitch_mode = random.choice(["black", "static", "freeze"])
 
-            uniforms = _make_uniforms(scene, ws)
+            uniforms = _make_uniforms(base_uniforms, ws)
             ws.renderer.draw(uniforms)
             glfw.swap_buffers(ws.window)
 

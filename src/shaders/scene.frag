@@ -96,7 +96,7 @@ float map(vec3 p) {
     p.xy *= rot;
 
     // Displace with noise (escalates with chaos clock)
-    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 5)
+    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 3)
               * (0.15 + u_chaos * (1.0 + u_chaos_clock * 2.0));
 
     // Combine primitives
@@ -107,17 +107,42 @@ float map(vec3 p) {
 }
 
 vec3 calcNormal(vec3 p) {
-    vec2 e = vec2(0.002, 0.0);
-    return normalize(vec3(
-        map(p + e.xyy) - map(p - e.xyy),
-        map(p + e.yxy) - map(p - e.yxy),
-        map(p + e.yyx) - map(p - e.yyx)
-    ));
+    const vec2 e = vec2(0.005, -0.005);
+    return normalize(
+        e.xyy * map(p + e.xyy) +
+        e.yyx * map(p + e.yyx) +
+        e.yxy * map(p + e.yxy) +
+        e.xxx * map(p + e.xxx)
+    );
 }
 
-// --- Render scene at a given screen UV ---
+// --- Setup shared camera from screen UV ---
 
-vec3 renderScene(vec2 screen_uv) {
+struct Camera {
+    vec3 ro;
+    vec3 right;
+    vec3 up;
+    vec3 fwd;
+};
+
+Camera setupCamera() {
+    float wobble_freq = 0.4 * (1.0 + u_chaos_clock);
+    float ct = u_time * wobble_freq;
+    float orbit_scale = 1.0 + u_chaos_clock * 0.5;
+    vec3 ro = vec3(
+        2.0 * orbit_scale * sin(ct + u_seed),
+        1.0 * orbit_scale * sin(ct * 0.7),
+        2.0 * orbit_scale * cos(ct)
+    );
+    vec3 fwd = normalize(-ro);
+    vec3 right = normalize(cross(vec3(0, 1, 0), fwd));
+    vec3 up = cross(fwd, right);
+    return Camera(ro, right, up, fwd);
+}
+
+// --- Convert screen UV to clip-space UV with band displacement ---
+
+vec2 screenToClip(vec2 screen_uv) {
     vec2 uv = (screen_uv * 2.0 - 1.0);
     uv.x *= u_resolution.x / u_resolution.y;
 
@@ -129,47 +154,43 @@ vec3 renderScene(vec2 screen_uv) {
     float band_shift = (hash(vec3(band_id, floor(u_time * 8.0), u_seed * 2.0)) - 0.5)
                        * 0.15 * u_chaos_clock * band_active;
     uv.x += band_shift;
+    return uv;
+}
 
-    // Camera with wobble (escalates with chaos clock)
-    float wobble_freq = 0.4 * (1.0 + u_chaos_clock);
-    float ct = u_time * wobble_freq;
-    float orbit_scale = 1.0 + u_chaos_clock * 0.5;
-    vec3 ro = vec3(
-        2.0 * orbit_scale * sin(ct + u_seed),
-        1.0 * orbit_scale * sin(ct * 0.7),
-        2.0 * orbit_scale * cos(ct)
-    );
-    vec3 target = vec3(0.0);
-    vec3 fwd = normalize(target - ro);
-    vec3 right = normalize(cross(vec3(0, 1, 0), fwd));
-    vec3 up = cross(fwd, right);
-    vec3 rd = normalize(fwd + uv.x * right + uv.y * up);
+// --- March a ray, return (hit_distance, hit_flag) ---
 
-    // March
+vec2 marchRay(Camera cam, vec2 uv) {
+    vec3 rd = normalize(cam.fwd + uv.x * cam.right + uv.y * cam.up);
     float t = 0.0;
     float d;
-    bool hit = false;
-    for (int i = 0; i < 80; i++) {
-        vec3 p = ro + rd * t;
+    for (int i = 0; i < 48; i++) {
+        vec3 p = cam.ro + rd * t;
         d = map(p);
-        if (d < 0.001) { hit = true; break; }
+        if (d < 0.005) return vec2(t, 1.0);
         if (t > 10.0) break;
         t += d;
     }
+    return vec2(t, 0.0);
+}
 
+// --- Shade a pixel using known march result ---
+
+vec3 shadeHit(Camera cam, vec2 uv, vec2 screen_uv, float t_hit, bool hit) {
+    vec3 rd = normalize(cam.fwd + uv.x * cam.right + uv.y * cam.up);
     vec3 col;
+
     if (hit) {
-        vec3 p = ro + rd * t;
+        vec3 p = cam.ro + rd * t_hit;
         vec3 n = calcNormal(p);
 
         // Lighting
         vec3 light = normalize(vec3(sin(u_time), 1.0, cos(u_time * 0.7)));
         float diff = max(dot(n, light), 0.0);
         float spec = pow(max(dot(reflect(-light, n), -rd), 0.0), 16.0);
-        float ao = 0.5 + 0.5 * fbm(p * 4.0 + u_seed, 3);
+        float ao = 0.5 + 0.5 * fbm(p * 4.0 + u_seed, 2);
 
         // Color cycling (hue shifts faster with chaos)
-        float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t * 0.1
+        float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t_hit * 0.1
                               + u_chaos_clock * 0.3);
         vec3 hsv_col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
 
@@ -214,14 +235,22 @@ vec3 renderScene(vec2 screen_uv) {
 }
 
 void main() {
-    // Chromatic aberration (escalates with chaos)
+    Camera cam = setupCamera();
+
+    // March once at center UV
+    vec2 uv_center = screenToClip(v_uv);
+    vec2 march_result = marchRay(cam, uv_center);
+    float t_hit = march_result.x;
+    bool hit = march_result.y > 0.5;
+
+    // Chromatic aberration (escalates with chaos) — shade 3 times, march 0 extra
     float ca = 0.005 * (1.0 + u_chaos_clock * 6.0);
     vec2 ca_dir = vec2(cos(u_time * 2.1 + u_seed), sin(u_time * 1.7)) * ca;
 
     vec3 col;
-    col.r = renderScene(v_uv + ca_dir).r;
-    col.g = renderScene(v_uv).g;
-    col.b = renderScene(v_uv - ca_dir).b;
+    col.r = shadeHit(cam, screenToClip(v_uv + ca_dir), v_uv + ca_dir, t_hit, hit).r;
+    col.g = shadeHit(cam, uv_center, v_uv, t_hit, hit).g;
+    col.b = shadeHit(cam, screenToClip(v_uv - ca_dir), v_uv - ca_dir, t_hit, hit).b;
 
     // Posterization (retro color banding, escalates with chaos)
     float levels = mix(16.0, 4.0, u_chaos_clock);
