@@ -6,6 +6,7 @@ from src.layout import (
     assign_spawn_times,
     compute_letter_positions,
     compute_noise_positions,
+    grid_dimensions,
 )
 
 WIDTH = 128
@@ -20,17 +21,19 @@ class TestComputeLetterPositions:
             "A", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         assert len(positions) == 1
-        char, x, y = positions[0]
+        char, x, y, col, row = positions[0]
         assert char == "A"
         assert abs(x - (1920 // 2 - WIDTH // 2)) <= 15
         assert abs(y - (1080 // 2 - HEIGHT // 2)) <= 15
+        assert col == 0
+        assert row == 0
         assert len(occupied) == 1
 
     def test_spaces_are_skipped_in_output(self):
         positions, _occupied = compute_letter_positions(
             "A B", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
-        chars = [c for c, _, _ in positions]
+        chars = [c for c, _, _, _, _ in positions]
         assert chars == ["A", "B"]
 
     def test_spaces_create_gaps_in_positions(self):
@@ -50,7 +53,7 @@ class TestComputeLetterPositions:
         positions, _occupied = compute_letter_positions(
             "A", screen_x=100, screen_y=50, screen_w=1920, screen_h=1080
         )
-        _, x, y = positions[0]
+        _, x, y, _, _ = positions[0]
         assert x >= 100
         assert y >= 50
 
@@ -85,9 +88,22 @@ class TestComputeNoisePositions:
         noise = compute_noise_positions(
             set(), screen_x=100, screen_y=50, screen_w=800, screen_h=600
         )
-        for x, y in noise:
+        for x, y, _col, _row in noise:
             assert x >= 100 - JITTER
             assert y >= 50 - JITTER
+
+
+class TestGridDimensions:
+    def test_standard_screen(self):
+        cols, rows = grid_dimensions(1920, 1080)
+        tile = WIDTH + GAP
+        assert cols == 1920 // tile
+        assert rows == 1080 // tile
+
+    def test_minimum_one(self):
+        cols, rows = grid_dimensions(10, 10)
+        assert cols == 1
+        assert rows == 1
 
 
 class TestAssignSpawnTimes:

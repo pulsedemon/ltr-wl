@@ -16,8 +16,8 @@ def compute_letter_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> tuple[list[tuple[str, int, int]], set[tuple[int, int]]]:
-    """Compute (char, x, y) for each non-space character in text.
+) -> tuple[list[tuple[str, int, int, int, int]], set[tuple[int, int]]]:
+    """Compute (char, x, y, col, row) for each non-space character in text.
 
     Lays characters out in a centered grid with gaps for spaces and
     random jitter per window. Wraps to multiple rows if needed.
@@ -40,7 +40,7 @@ def compute_letter_positions(
     origin_x = screen_x + (screen_w - grid_w) // 2
     origin_y = screen_y + (screen_h - grid_h) // 2
 
-    result: list[tuple[str, int, int]] = []
+    result: list[tuple[str, int, int, int, int]] = []
     occupied: set[tuple[int, int]] = set()
     for i, slot in enumerate(slots):
         if slot is None:
@@ -50,7 +50,7 @@ def compute_letter_positions(
         occupied.add((col, row))
         x = origin_x + col * tile + random.randint(-JITTER, JITTER)
         y = origin_y + row * tile + random.randint(-JITTER, JITTER)
-        result.append((slot, x, y))
+        result.append((slot, x, y, col, row))
 
     return result, occupied
 
@@ -61,7 +61,7 @@ def compute_noise_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> list[tuple[int, int]]:
+) -> list[tuple[int, int, int, int]]:
     """Fill every grid cell not occupied by a letter with a noise window."""
     tile = WIDTH + GAP
     cols = max(1, screen_w // tile)
@@ -73,17 +73,23 @@ def compute_noise_positions(
     origin_x = screen_x + (screen_w - grid_w) // 2
     origin_y = screen_y + (screen_h - grid_h) // 2
 
-    results: list[tuple[int, int]] = []
+    results: list[tuple[int, int, int, int]] = []
     for row in range(rows):
         for col in range(cols):
             if (col, row) in occupied_cells:
                 continue
             x = origin_x + col * tile + random.randint(-JITTER, JITTER)
             y = origin_y + row * tile + random.randint(-JITTER, JITTER)
-            results.append((x, y))
+            results.append((x, y, col, row))
 
     random.shuffle(results)
     return results
+
+
+def grid_dimensions(screen_w: int, screen_h: int) -> tuple[int, int]:
+    """Return (total_cols, total_rows) for the window grid."""
+    tile = WIDTH + GAP
+    return max(1, screen_w // tile), max(1, screen_h // tile)
 
 
 def assign_spawn_times(

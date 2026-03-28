@@ -11,6 +11,7 @@ uniform float u_hue;
 uniform float u_rot_cos;
 uniform float u_rot_sin;
 uniform vec2 u_resolution;
+uniform float u_flash;
 
 // --- hash-based noise (no textures needed at 128x128) ---
 
@@ -307,5 +308,6 @@ void main() {
         if (flash < 0.03) col = vec3(1.0);
     }
 
+    col = mix(col, vec3(1.0), u_flash);
     frag_color = vec4(col, 1.0);
 }

@@ -6,6 +6,7 @@ dependencies = [
     "glfw",
     "moderngl",
     "numpy",
+    "sounddevice",
 ]
 
 [project.optional-dependencies]

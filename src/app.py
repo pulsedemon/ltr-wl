@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import math
 import random
 import time as _time
@@ -13,12 +14,13 @@ import glfw
 import moderngl as _mgl
 import numpy as np
 
-from . import io_npy, layout, macos_always_on_top
+from . import audio, io_npy, layout, macos_always_on_top
 from .render import Renderer
 from .scene import Scene
 
 WIDTH = 128
 HEIGHT = 128
+FLASH_FRAMES = 8
 
 
 @dataclass
@@ -38,7 +40,10 @@ class WindowState:
     drift_phase_y: float = 0.0
     glitch_frames_remaining: int = 0
     glitch_mode: Literal["black", "static", "freeze", ""] = ""
+    col: int = 0
+    row: int = 0
     mutate_frames_remaining: int = 0
+    flash_remaining: int = 0
     window: object | None = None
     renderer: Renderer | None = None
 
@@ -55,7 +60,14 @@ def _make_uniforms(base: dict[str, float], ws: WindowState) -> dict[str, float]:
     u["u_rot_sin"] = math.sin(rot_angle)
     if ws.kind == "letter":
         u["u_char"] = float(ord(ws.char))
+    if ws.flash_remaining > 0:
+        u["u_flash"] = ws.flash_remaining / FLASH_FRAMES
     return u
+
+
+def _win_addr(win: object) -> int:
+    """Return the stable native pointer address of a GLFW window handle."""
+    return ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
 
 
 def _spawn_window(ws: WindowState) -> bool:
@@ -109,11 +121,12 @@ def run(
     noise_times, letter_times = layout.assign_spawn_times(
         len(noise_positions), len(letter_positions)
     )
+    _total_cols, total_rows = layout.grid_dimensions(sw, sh)
 
     # --- Build WindowState list ---
     pending_list: list[WindowState] = []
 
-    for i, (x, y) in enumerate(noise_positions):
+    for i, (x, y, nc, nr) in enumerate(noise_positions):
         pending_list.append(
             WindowState(
                 kind="noise",
@@ -125,12 +138,14 @@ def run(
                 hue_offset=random.uniform(0.0, 2.0 * math.pi),
                 speed=random.uniform(0.5, 2.0),
                 spawn_time=noise_times[i],
+                col=nc,
+                row=nr,
                 drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
                 drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
             )
         )
 
-    for i, (ch, x, y) in enumerate(letter_positions):
+    for i, (ch, x, y, lc, lr) in enumerate(letter_positions):
         pending_list.append(
             WindowState(
                 kind="letter",
@@ -142,6 +157,8 @@ def run(
                 hue_offset=random.uniform(0.0, 2.0 * math.pi),
                 speed=1.0,
                 spawn_time=letter_times[i],
+                col=lc,
+                row=lr,
                 drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
                 drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
             )
@@ -157,8 +174,9 @@ def run(
     if initial_state is not None:
         scene.from_array(initial_state)
 
-    # --- key callback ---
+    # --- callbacks ---
     should_quit = False
+    win_to_state: dict[int, WindowState] = {}
 
     def on_key(_win: object, key: int, _scancode: int, action: int, _mods: int) -> None:
         nonlocal should_quit
@@ -181,6 +199,15 @@ def run(
                     )
                 except OSError as exc:
                     print(f"Failed to dump frame: {exc}")
+
+    def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
+        if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
+            return
+        ws = win_to_state.get(_win_addr(win))
+        if ws is None:
+            return
+        ws.flash_remaining = FLASH_FRAMES
+        audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
 
     # --- main loop ---
     start_time = glfw.get_time()
@@ -212,6 +239,8 @@ def run(
                 ws = pending.popleft()
                 if _spawn_window(ws):
                     glfw.set_key_callback(ws.window, on_key)
+                    glfw.set_mouse_button_callback(ws.window, on_mouse_button)
+                    win_to_state[_win_addr(ws.window)] = ws
                     active.append(ws)
 
             # Elevate all windows after spawning completes
@@ -258,6 +287,7 @@ def run(
             for idx in reversed(respawn_list):
                 ws = active[idx]
                 if ws.window and ws.renderer:
+                    win_to_state.pop(_win_addr(ws.window), None)
                     glfw.make_context_current(ws.window)
                     ws.renderer.release()
                     glfw.destroy_window(ws.window)
@@ -273,11 +303,15 @@ def run(
                     hue_offset=random.uniform(0.0, 2.0 * math.pi),
                     speed=random.uniform(0.5, 2.0),
                     spawn_time=0.0,
+                    col=ws.col,
+                    row=ws.row,
                     drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
                     drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
                 )
                 if _spawn_window(new_ws):
                     glfw.set_key_callback(new_ws.window, on_key)
+                    glfw.set_mouse_button_callback(new_ws.window, on_mouse_button)
+                    win_to_state[_win_addr(new_ws.window)] = new_ws
                 active[idx] = new_ws
 
             if profile:
@@ -290,7 +324,12 @@ def run(
                     continue
 
                 # Frame-skip noise windows (render every other frame)
-                if ws.kind == "noise" and (frame_number + id(ws)) % 2 != 0:
+                # but always render during a click flash
+                if (
+                    ws.kind == "noise"
+                    and ws.flash_remaining == 0
+                    and (frame_number + id(ws)) % 2 != 0
+                ):
                     continue
 
                 glfw.make_context_current(ws.window)
@@ -314,6 +353,9 @@ def run(
                 uniforms = _make_uniforms(base_uniforms, ws)
                 ws.renderer.draw(uniforms)
                 glfw.swap_buffers(ws.window)
+
+                if ws.flash_remaining > 0:
+                    ws.flash_remaining -= 1
 
             # --- FPS / profile ---
             frame_number += 1

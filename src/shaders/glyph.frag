@@ -9,6 +9,7 @@ uniform float u_chaos_clock;
 uniform float u_hue;
 uniform float u_char;
 uniform vec2 u_resolution;
+uniform float u_flash;
 
 // --- procedural hash ---
 
@@ -214,5 +215,6 @@ void main() {
         if (flash < 0.03) col = vec3(1.0);
     }
 
+    col = mix(col, vec3(1.0), u_flash);
     frag_color = vec4(col, 1.0);
 }
