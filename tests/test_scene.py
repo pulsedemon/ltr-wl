@@ -94,6 +94,8 @@ class TestSceneUniforms:
             "u_chaos",
             "u_chaos_clock",
             "u_hue",
+            "u_rot_cos",
+            "u_rot_sin",
         }
 
     def test_values_are_floats(self):

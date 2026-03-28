@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+import time as _time
 from collections import deque
 from dataclasses import dataclass
 
@@ -47,6 +48,10 @@ def _make_uniforms(base: dict[str, float], ws: WindowState) -> dict[str, float]:
     u["u_seed"] = ws.seed
     u["u_hue"] = (u["u_hue"] + ws.hue_offset) % (2.0 * math.pi)
     u["u_time"] = u["u_time"] * ws.speed
+    # Recompute rotation for per-window time/seed
+    rot_angle = u["u_time"] * 0.5 + u["u_seed"]
+    u["u_rot_cos"] = math.cos(rot_angle)
+    u["u_rot_sin"] = math.sin(rot_angle)
     if ws.kind == "letter":
         u["u_char"] = float(ord(ws.char))
     return u
@@ -72,6 +77,8 @@ def _spawn_window(ws: WindowState) -> bool:
 def run(
     text: str,
     initial_state: np.ndarray[tuple[int], np.dtype[np.float32]] | None = None,
+    *,
+    profile: bool = False,
 ) -> None:
     if not glfw.init():
         raise RuntimeError("Failed to initialize GLFW")
@@ -166,14 +173,25 @@ def run(
     start_time = glfw.get_time()
     last_time = start_time
     on_top_set = False
+    frame_number = 0
+    fps_frame_count = 0
+    fps_timer = start_time
+
+    _t0 = _t_poll = _t_chaos = 0.0
 
     while not should_quit:
+        if profile:
+            _t0 = _time.perf_counter()
+
         glfw.poll_events()
 
         now = glfw.get_time()
         dt = now - last_time
         last_time = now
         elapsed = now - start_time
+
+        if profile:
+            _t_poll = _time.perf_counter()
 
         # Spawn pending windows
         while pending and pending[0].spawn_time <= elapsed:
@@ -199,11 +217,12 @@ def run(
             if not ws.window or not ws.renderer:
                 continue
 
-            # Window drift
+            # Window drift (skip when amplitude < 1 pixel)
             amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
-            dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
-            dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
-            glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
+            if amp >= 1.0:
+                dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
+                dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
+                glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
 
             # Message mutation (letter windows only)
             if ws.kind == "letter":
@@ -243,10 +262,17 @@ def run(
                 glfw.set_key_callback(new_ws.window, on_key)
                 active[idx] = new_ws
 
+        if profile:
+            _t_chaos = _time.perf_counter()
+
         # --- Render ---
         base_uniforms = scene.get_uniforms()
         for ws in active:
             if not ws.window or not ws.renderer:
+                continue
+
+            # Frame-skip noise windows (render every other frame)
+            if ws.kind == "noise" and (frame_number + id(ws)) % 2 != 0:
                 continue
 
             glfw.make_context_current(ws.window)
@@ -270,6 +296,25 @@ def run(
             uniforms = _make_uniforms(base_uniforms, ws)
             ws.renderer.draw(uniforms)
             glfw.swap_buffers(ws.window)
+
+        # --- FPS / profile ---
+        frame_number += 1
+        fps_frame_count += 1
+        if now - fps_timer >= 2.0:
+            fps = fps_frame_count / (now - fps_timer)
+            print(
+                f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms  windows: {len(active)}"
+            )
+            fps_frame_count = 0
+            fps_timer = now
+
+        if profile:
+            _t_render = _time.perf_counter()
+            print(
+                f"  poll={(_t_poll - _t0) * 1000:.1f}ms"
+                f"  chaos={(_t_chaos - _t_poll) * 1000:.1f}ms"
+                f"  render={(_t_render - _t_chaos) * 1000:.1f}ms"
+            )
 
     # Cleanup
     for ws in active:

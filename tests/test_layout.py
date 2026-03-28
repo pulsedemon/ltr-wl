@@ -82,16 +82,16 @@ class TestAssignSpawnTimes:
         assert len(letter_times) == 5
         assert max(noise_times) <= max(letter_times)
 
-    def test_noise_spans_0_to_1_5(self):
+    def test_noise_spans_0_to_0_4(self):
         noise_times, _ = assign_spawn_times(noise_count=10, letter_count=5)
         assert min(noise_times) >= 0.0
-        assert max(noise_times) <= 1.5
+        assert max(noise_times) <= 0.4
 
     def test_letter_times_are_ordered(self):
         _, letter_times = assign_spawn_times(noise_count=10, letter_count=5)
         assert letter_times == sorted(letter_times)
 
-    def test_letter_spans_1_to_2(self):
+    def test_letter_spans_0_3_to_0_6(self):
         _, letter_times = assign_spawn_times(noise_count=10, letter_count=5)
-        assert min(letter_times) >= 1.0
-        assert max(letter_times) <= 2.0
+        assert min(letter_times) >= 0.3
+        assert max(letter_times) <= 0.6

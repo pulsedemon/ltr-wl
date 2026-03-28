@@ -87,13 +87,13 @@ def assign_spawn_times(
 ) -> tuple[list[float], list[float]]:
     """Return (noise_times, letter_times) for staggered window spawning.
 
-    Noise: random times in [0.0, 1.5]
-    Letters: evenly spaced in [1.0, 2.0], left-to-right order
+    Noise: random times in [0.0, 0.4]
+    Letters: evenly spaced in [0.3, 0.6], left-to-right order
     """
-    noise_times = sorted(random.uniform(0.0, 1.5) for _ in range(noise_count))
+    noise_times = sorted(random.uniform(0.0, 0.4) for _ in range(noise_count))
     if letter_count <= 1:
-        letter_times = [1.5][:letter_count]
+        letter_times = [0.3][:letter_count]
     else:
-        step = 1.0 / (letter_count - 1)
-        letter_times = [1.0 + i * step for i in range(letter_count)]
+        step = 0.3 / (letter_count - 1)
+        letter_times = [0.3 + i * step for i in range(letter_count)]
     return noise_times, letter_times

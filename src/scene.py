@@ -27,12 +27,15 @@ class Scene:
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (2.0 * math.pi)
 
     def get_uniforms(self) -> dict[str, float]:
+        rot_angle = self.t * 0.5 + self.seed
         return {
             "u_time": self.t,
             "u_seed": self.seed,
             "u_chaos": self.chaos,
             "u_chaos_clock": self.chaos_clock,
             "u_hue": self.hue,
+            "u_rot_cos": math.cos(rot_angle),
+            "u_rot_sin": math.sin(rot_angle),
         }
 
     def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:

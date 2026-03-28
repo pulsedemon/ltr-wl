@@ -8,6 +8,8 @@ uniform float u_seed;
 uniform float u_chaos;
 uniform float u_chaos_clock;
 uniform float u_hue;
+uniform float u_rot_cos;
+uniform float u_rot_sin;
 uniform vec2 u_resolution;
 
 // --- hash-based noise (no textures needed at 128x128) ---
@@ -89,9 +91,8 @@ float map(vec3 p) {
     float t = u_time;
     float s = u_seed;
 
-    // Rotate space
-    float a = t * 0.5 + s;
-    mat2 rot = mat2(cos(a), -sin(a), sin(a), cos(a));
+    // Rotate space (cos/sin precomputed on CPU as u_rot_cos, u_rot_sin)
+    mat2 rot = mat2(u_rot_cos, -u_rot_sin, u_rot_sin, u_rot_cos);
     p.xz *= rot;
     p.xy *= rot;
 
@@ -107,7 +108,7 @@ float map(vec3 p) {
 }
 
 vec3 calcNormal(vec3 p) {
-    const vec2 e = vec2(0.005, -0.005);
+    const vec2 e = vec2(0.01, -0.01);
     return normalize(
         e.xyy * map(p + e.xyy) +
         e.yyx * map(p + e.yyx) +
@@ -164,68 +165,89 @@ vec2 marchRay(Camera cam, vec2 uv) {
     float t = 0.0;
     float d;
     for (int i = 0; i < 48; i++) {
+        if (i >= 32 && u_chaos_clock < 0.3) break;
         vec3 p = cam.ro + rd * t;
         d = map(p);
-        if (d < 0.005) return vec2(t, 1.0);
+        if (d < 0.01) return vec2(t, 1.0);
         if (t > 10.0) break;
         t += d;
     }
     return vec2(t, 0.0);
 }
 
-// --- Shade a pixel using known march result ---
+// --- Geometry result (computed once, reused for chromatic aberration) ---
 
-vec3 shadeHit(Camera cam, vec2 uv, vec2 screen_uv, float t_hit, bool hit) {
-    vec3 rd = normalize(cam.fwd + uv.x * cam.right + uv.y * cam.up);
-    vec3 col;
+struct Geometry {
+    vec3 p;       // hit position
+    vec3 n;       // surface normal
+    vec3 rd;      // ray direction
+    float diff;   // diffuse lighting
+    float spec;   // specular highlight
+    float ao;     // ambient occlusion
+    float hue_noise; // FBM-based hue variation at hit point
+};
 
-    if (hit) {
-        vec3 p = cam.ro + rd * t_hit;
-        vec3 n = calcNormal(p);
+Geometry computeGeometry(Camera cam, vec2 uv, float t_hit) {
+    Geometry g;
+    g.rd = normalize(cam.fwd + uv.x * cam.right + uv.y * cam.up);
+    g.p = cam.ro + g.rd * t_hit;
+    g.n = calcNormal(g.p);
 
-        // Lighting
-        vec3 light = normalize(vec3(sin(u_time), 1.0, cos(u_time * 0.7)));
-        float diff = max(dot(n, light), 0.0);
-        float spec = pow(max(dot(reflect(-light, n), -rd), 0.0), 16.0);
-        float ao = 0.5 + 0.5 * fbm(p * 4.0 + u_seed, 2);
+    vec3 light = normalize(vec3(sin(u_time), 1.0, cos(u_time * 0.7)));
+    g.diff = max(dot(g.n, light), 0.0);
+    g.spec = pow(max(dot(reflect(-light, g.n), -g.rd), 0.0), 16.0);
+    g.ao = 0.5 + 0.5 * fbm(g.p * 4.0 + u_seed, 2);
+    g.hue_noise = fbm(g.p * 3.0, 2) * 0.5;
 
-        // Color cycling (hue shifts faster with chaos)
-        float hue_val = fract(u_hue / 6.2832 + fbm(p * 3.0, 3) * 0.5 + t_hit * 0.1
-                              + u_chaos_clock * 0.3);
-        vec3 hsv_col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
+    return g;
+}
 
-        // Neon palette blend (thisisnotavirus-inspired)
-        vec3 neon_col = neon_palette(hue_val + u_chaos_clock * 0.5);
-        col = mix(hsv_col, neon_col, u_chaos_clock * 0.6);
+// --- Apply color using precomputed geometry (cheap, called per CA channel) ---
 
-        col *= (diff * 0.7 + 0.3) * ao;
-        col += spec * vec3(1.0, 0.9, 0.8) * 0.5;
+vec3 applyHitColor(Geometry g, vec2 uv, vec2 screen_uv, float t_hit) {
+    float hue_val = fract(u_hue / 6.2832 + g.hue_noise + t_hit * 0.1
+                          + u_chaos_clock * 0.3);
+    vec3 hsv_col = hsv2rgb(vec3(hue_val, 0.8 + u_chaos_clock * 0.2, 0.95));
 
-        // Jitter / post distortion (escalates with chaos)
-        float jitter_amp = 0.03 * (1.0 + u_chaos_clock * 3.0);
-        col += jitter_amp * sin(vec3(uv.x * 50.0 + u_time * 10.0,
-                                     uv.y * 60.0 - u_time * 8.0,
-                                     (uv.x + uv.y) * 40.0));
-    } else {
-        // Background: corruption pattern (thisisnotavirus void-inspired)
-        float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 4);
+    vec3 neon_col = neon_palette(hue_val + u_chaos_clock * 0.5);
+    vec3 col = mix(hsv_col, neon_col, u_chaos_clock * 0.6);
 
-        // Concentric corruption rings
-        float dist = length(uv);
-        float ring = sin(dist * 20.0 - u_time * 3.0 + bg_noise * 6.0) * 0.5 + 0.5;
-        ring *= smoothstep(0.0, 0.3, u_chaos_clock);
+    col *= (g.diff * 0.7 + 0.3) * g.ao;
+    col += g.spec * vec3(1.0, 0.9, 0.8) * 0.5;
 
-        // Energy veins
-        float vein = smoothstep(0.48, 0.5, bg_noise + 0.1 * sin(u_time * 2.0));
-        vein *= u_chaos_clock;
+    // Jitter / post distortion (escalates with chaos)
+    float jitter_amp = 0.03 * (1.0 + u_chaos_clock * 3.0);
+    col += jitter_amp * sin(vec3(uv.x * 50.0 + u_time * 10.0,
+                                 uv.y * 60.0 - u_time * 8.0,
+                                 (uv.x + uv.y) * 40.0));
 
-        float hue_bg = fract(u_hue / 6.2832 + 0.5 + ring * 0.3);
-        col = hsv2rgb(vec3(hue_bg, 0.9, 0.05 + bg_noise * 0.3 + ring * 0.15));
+    // Vignette
+    float vig = 1.0 - 0.25 * length(screen_uv - 0.5);
+    col *= vig;
 
-        // Additive neon glow from corruption
-        col += neon_palette(hue_bg + u_time * 0.1) * vein * 0.3;
-        col += vec3(0.0, 1.0, 1.0) * ring * 0.05;
-    }
+    return col;
+}
+
+// --- Background shading (miss path) ---
+
+vec3 shadeBackground(vec2 uv, vec2 screen_uv) {
+    float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 2);
+
+    // Concentric corruption rings
+    float dist = length(uv);
+    float ring = sin(dist * 20.0 - u_time * 3.0 + bg_noise * 6.0) * 0.5 + 0.5;
+    ring *= smoothstep(0.0, 0.3, u_chaos_clock);
+
+    // Energy veins
+    float vein = smoothstep(0.48, 0.5, bg_noise + 0.1 * sin(u_time * 2.0));
+    vein *= u_chaos_clock;
+
+    float hue_bg = fract(u_hue / 6.2832 + 0.5 + ring * 0.3);
+    vec3 col = hsv2rgb(vec3(hue_bg, 0.9, 0.05 + bg_noise * 0.3 + ring * 0.15));
+
+    // Additive neon glow from corruption
+    col += neon_palette(hue_bg + u_time * 0.1) * vein * 0.3;
+    col += vec3(0.0, 1.0, 1.0) * ring * 0.05;
 
     // Vignette
     float vig = 1.0 - 0.25 * length(screen_uv - 0.5);
@@ -243,14 +265,32 @@ void main() {
     float t_hit = march_result.x;
     bool hit = march_result.y > 0.5;
 
-    // Chromatic aberration (escalates with chaos) — shade 3 times, march 0 extra
+    // Chromatic aberration (escalates with chaos) — geometry once, color 3x
     float ca = 0.005 * (1.0 + u_chaos_clock * 6.0);
     vec2 ca_dir = vec2(cos(u_time * 2.1 + u_seed), sin(u_time * 1.7)) * ca;
 
     vec3 col;
-    col.r = shadeHit(cam, screenToClip(v_uv + ca_dir), v_uv + ca_dir, t_hit, hit).r;
-    col.g = shadeHit(cam, uv_center, v_uv, t_hit, hit).g;
-    col.b = shadeHit(cam, screenToClip(v_uv - ca_dir), v_uv - ca_dir, t_hit, hit).b;
+    if (hit) {
+        // Compute expensive geometry ONCE
+        Geometry geom = computeGeometry(cam, uv_center, t_hit);
+
+        // Apply color 3x for chromatic aberration (cheap per call)
+        if (ca < 0.008) {
+            col = applyHitColor(geom, uv_center, v_uv, t_hit);
+        } else {
+            col.r = applyHitColor(geom, screenToClip(v_uv + ca_dir), v_uv + ca_dir, t_hit).r;
+            col.g = applyHitColor(geom, uv_center, v_uv, t_hit).g;
+            col.b = applyHitColor(geom, screenToClip(v_uv - ca_dir), v_uv - ca_dir, t_hit).b;
+        }
+    } else {
+        if (ca < 0.008) {
+            col = shadeBackground(uv_center, v_uv);
+        } else {
+            col.r = shadeBackground(screenToClip(v_uv + ca_dir), v_uv + ca_dir).r;
+            col.g = shadeBackground(uv_center, v_uv).g;
+            col.b = shadeBackground(screenToClip(v_uv - ca_dir), v_uv - ca_dir).b;
+        }
+    }
 
     // Posterization (retro color banding, escalates with chaos)
     float levels = mix(16.0, 4.0, u_chaos_clock);
