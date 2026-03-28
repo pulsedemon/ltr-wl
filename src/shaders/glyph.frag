@@ -87,7 +87,8 @@ float get_glyph(vec2 uv, int ch) {
         return 0.0;
 
     int col = int(glyph_uv.x * 5.0);
-    int row = int(glyph_uv.y * 7.0);
+    // Flip Y: OpenGL UV origin is bottom-left, but font rows are top-to-bottom
+    int row = int((1.0 - glyph_uv.y) * 7.0);
     col = clamp(col, 0, 4);
     row = clamp(row, 0, 6);
 
