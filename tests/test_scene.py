@@ -1,0 +1,95 @@
+"""Tests for src.scene — pure NumPy logic, no GPU needed."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from src.scene import Scene
+
+
+class TestSceneInit:
+    def test_initial_time_is_zero(self):
+        scene = Scene()
+        assert float(scene.t) == 0.0
+
+    def test_initial_seed_in_range(self):
+        scene = Scene()
+        assert 0.0 <= float(scene.seed) <= 100.0
+
+    def test_initial_chaos(self):
+        scene = Scene()
+        assert float(scene.chaos) == 1.0
+
+    def test_initial_hue(self):
+        scene = Scene()
+        assert float(scene.hue) == 0.0
+
+
+class TestSceneUpdate:
+    def test_time_advances(self):
+        scene = Scene()
+        scene.update(1.0)
+        assert float(scene.t) == pytest.approx(1.0)
+
+    def test_seed_increases(self):
+        scene = Scene()
+        seed_before = float(scene.seed)
+        scene.update(1.0)
+        assert float(scene.seed) > seed_before
+
+    def test_chaos_stays_bounded(self):
+        scene = Scene()
+        for _ in range(100):
+            scene.update(0.1)
+        assert 0.0 <= float(scene.chaos) <= 1.5
+
+    def test_hue_wraps_around(self):
+        scene = Scene()
+        # Advance enough for hue to wrap
+        for _ in range(500):
+            scene.update(0.1)
+        assert 0.0 <= float(scene.hue) < 2.0 * math.pi
+
+
+class TestSceneUniforms:
+    def test_returns_expected_keys(self):
+        scene = Scene()
+        uniforms = scene.get_uniforms()
+        assert set(uniforms.keys()) == {"u_time", "u_seed", "u_chaos", "u_hue"}
+
+    def test_values_are_floats(self):
+        scene = Scene()
+        for value in scene.get_uniforms().values():
+            assert isinstance(value, float)
+
+    def test_uniforms_reflect_state(self):
+        scene = Scene()
+        scene.update(2.5)
+        uniforms = scene.get_uniforms()
+        assert uniforms["u_time"] == pytest.approx(2.5)
+
+
+class TestSceneSerialization:
+    def test_round_trip(self):
+        scene = Scene()
+        scene.update(3.7)
+
+        arr = scene.to_array()
+        assert arr.dtype == np.float32
+        assert arr.shape == (4,)
+
+        restored = Scene()
+        restored.from_array(arr)
+        assert restored.get_uniforms() == pytest.approx(scene.get_uniforms(), abs=1e-5)
+
+    def test_to_array_preserves_values(self):
+        scene = Scene()
+        scene.update(1.0)
+        arr = scene.to_array()
+        assert float(arr[0]) == pytest.approx(float(scene.t), abs=1e-5)
+        assert float(arr[1]) == pytest.approx(float(scene.seed), abs=1e-5)
+        assert float(arr[2]) == pytest.approx(float(scene.chaos), abs=1e-5)
+        assert float(arr[3]) == pytest.approx(float(scene.hue), abs=1e-5)

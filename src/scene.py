@@ -1,5 +1,7 @@
 """NumPy-driven animation state for the procedural scene."""
 
+from __future__ import annotations
+
 import numpy as np
 
 
@@ -17,7 +19,7 @@ class Scene:
         self.chaos = np.float32(0.5 + 0.5 * np.sin(t * 0.7))
         self.hue = np.float32((float(self.hue) + dt * 0.15) % (2.0 * np.pi))
 
-    def get_uniforms(self) -> dict:
+    def get_uniforms(self) -> dict[str, float]:
         return {
             "u_time": float(self.t),
             "u_seed": float(self.seed),
@@ -25,13 +27,13 @@ class Scene:
             "u_hue": float(self.hue),
         }
 
-    def to_array(self) -> np.ndarray:
+    def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
         return np.array(
             [float(self.t), float(self.seed), float(self.chaos), float(self.hue)],
             dtype=np.float32,
         )
 
-    def from_array(self, arr: np.ndarray) -> None:
+    def from_array(self, arr: np.ndarray[tuple[int], np.dtype[np.float32]]) -> None:
         self.t = np.float64(arr[0])
         self.seed = np.float32(arr[1])
         self.chaos = np.float32(arr[2])

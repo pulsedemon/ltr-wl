@@ -4,17 +4,21 @@ Uses ctypes to call into the Objective-C runtime and set
 NSWindow.level = NSFloatingWindowLevel.  No-op on other platforms.
 """
 
+from __future__ import annotations
+
 import sys
 
 
-def ensure_on_top(glfw_window) -> None:
+def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
     if sys.platform != "darwin":
         return
     try:
         import ctypes
         import ctypes.util
 
-        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        objc = ctypes.cdll.LoadLibrary(
+            ctypes.util.find_library("objc")  # type: ignore[arg-type]
+        )
 
         objc.objc_getClass.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = [ctypes.c_char_p]
@@ -25,17 +29,17 @@ def ensure_on_top(glfw_window) -> None:
         objc.objc_msgSend.restype = ctypes.c_void_p
         objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 
-        NSApp = objc.objc_msgSend(
+        ns_app = objc.objc_msgSend(
             objc.objc_getClass(b"NSApplication"),
             objc.sel_registerName(b"sharedApplication"),
         )
 
-        windows = objc.objc_msgSend(NSApp, objc.sel_registerName(b"windows"))
-        count = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+        windows = objc.objc_msgSend(ns_app, objc.sel_registerName(b"windows"))
+        count: int = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
 
         # setLevel: expects an NSInteger argument
         set_level_sel = objc.sel_registerName(b"setLevel:")
-        NSFloatingWindowLevel = 3
+        ns_floating_window_level = 3
 
         set_level = objc.objc_msgSend
         set_level.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
@@ -49,10 +53,8 @@ def ensure_on_top(glfw_window) -> None:
                 ctypes.c_ulong,
             ]
             obj_at.restype = ctypes.c_void_p
-            win = obj_at(
-                windows, objc.sel_registerName(b"objectAtIndex:"), i
-            )
-            set_level(win, set_level_sel, NSFloatingWindowLevel)
+            win = obj_at(windows, objc.sel_registerName(b"objectAtIndex:"), i)
+            set_level(win, set_level_sel, ns_floating_window_level)
 
     except Exception:
         pass  # best-effort; GLFW_FLOATING should already work
