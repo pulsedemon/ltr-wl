@@ -37,6 +37,14 @@ class GlitchState:
 
 
 @dataclass
+class WindowHandle:
+    """GLFW window + ModernGL renderer pair (always created together)."""
+
+    window: GlfwWindow
+    renderer: Renderer
+
+
+@dataclass
 class WindowState:
     """Per-window metadata for rendering and spawning."""
 
@@ -57,8 +65,7 @@ class WindowState:
     render_group: int = 0
     mutate_frames_remaining: int = 0
     flash_remaining: int = 0
-    window: GlfwWindow | None = None
-    renderer: Renderer | None = None
+    handle: WindowHandle | None = None
     win_addr: int = 0
     dead: bool = False
 
@@ -111,38 +118,37 @@ def _win_addr(win: object) -> int:
 
 def _handle_render_error(ws: WindowState) -> None:
     """Release GPU resources and destroy the GLFW window after a render error."""
-    if ws.renderer:
+    if ws.handle is not None:
         try:
-            glfw.make_context_current(ws.window)
-            ws.renderer.release()
+            glfw.make_context_current(ws.handle.window)
+            ws.handle.renderer.release()
         except (OSError, _mgl.Error) as exc:
             print(
                 f"Render cleanup error ({ws.kind} {ws.col},{ws.row}): {exc}",
                 file=sys.stderr,
             )
-    ws.renderer = None
-    if ws.window:
         try:
-            glfw.destroy_window(ws.window)
+            glfw.destroy_window(ws.handle.window)
         except OSError as exc:
             print(
                 f"Window destroy error ({ws.kind} {ws.col},{ws.row}): {exc}",
                 file=sys.stderr,
             )
-    ws.window = None
+    ws.handle = None
     ws.dead = True
 
 
 def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
     """Render one frame for a window, ticking mutation/glitch/flash timers.
 
-    Callers should pre-filter windows where *ws.window* or *ws.renderer*
-    are None for performance.  Exits early for safety if either is None.
+    Callers should pre-filter windows where *ws.handle* is None for
+    performance.  Exits early for safety if handle is None.
     May randomly trigger a new glitch sequence when *cc* > 0.
     """
-    if ws.window is None or ws.renderer is None:
+    if ws.handle is None:
         return
-    glfw.make_context_current(ws.window)
+    h = ws.handle
+    glfw.make_context_current(h.window)
 
     # Mutation timer ticks on each render (regardless of glitch state).
     # With render-group partitioning each window renders every
@@ -157,12 +163,12 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
     if ws.glitch is not None:
         ws.glitch.frames_remaining -= 1
         if ws.glitch.mode == "black":
-            ws.renderer.ctx.clear(0.0, 0.0, 0.0)
-            glfw.swap_buffers(ws.window)
+            h.renderer.ctx.clear(0.0, 0.0, 0.0)
+            glfw.swap_buffers(h.window)
         elif ws.glitch.mode == "static":
             g = random.random() * 0.5
-            ws.renderer.ctx.clear(g, g, g)
-            glfw.swap_buffers(ws.window)
+            h.renderer.ctx.clear(g, g, g)
+            glfw.swap_buffers(h.window)
         # "freeze" = skip draw and swap, keeping the last displayed frame
         if ws.glitch.frames_remaining <= 0:
             ws.glitch = None
@@ -182,8 +188,8 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
         values = _make_glyph_values(base_tuple, ws)
     else:
         values = _make_scene_values(base_tuple, ws)
-    ws.renderer.draw_fast(values)
-    glfw.swap_buffers(ws.window)
+    h.renderer.draw_fast(values)
+    glfw.swap_buffers(h.window)
 
     if ws.flash_remaining > 0:
         ws.flash_remaining -= 1
@@ -263,12 +269,12 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
-        ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
+        renderer = Renderer(WIDTH, HEIGHT, frag=frag)
     except (_mgl.Error, OSError, ValueError) as exc:
         print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
-    ws.window = win
+    ws.handle = WindowHandle(window=win, renderer=renderer)
     return True
 
 
@@ -325,7 +331,7 @@ def run(
 
     active: list[WindowState] = []
     group_lists: list[list[WindowState]] = [[] for _ in range(NUM_RENDER_GROUPS)]
-    share_window: object | None = None  # first window; others share its GL context
+    share_window: GlfwWindow | None = None  # first window; others share its GL context
 
     scene = Scene()
     if initial_state is not None:
@@ -348,11 +354,11 @@ def run(
                 print(f"Failed to save preset: {exc}", file=sys.stderr)
         elif key == glfw.KEY_F and active:
             ws0 = active[0]
-            if ws0.window and ws0.renderer:
+            if ws0.handle is not None:
                 try:
-                    glfw.make_context_current(ws0.window)
+                    glfw.make_context_current(ws0.handle.window)
                     io_npy.dump_framebuffer(
-                        ws0.renderer.ctx, "frame.npy", WIDTH, HEIGHT
+                        ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
                     )
                 except (OSError, _mgl.Error, ValueError) as exc:
                     print(f"Failed to dump frame: {exc}", file=sys.stderr)
@@ -403,11 +409,12 @@ def run(
             while pending and pending[0].spawn_time <= elapsed:
                 ws = pending.popleft()
                 if _spawn_window(ws, share=share_window):
+                    assert ws.handle is not None
                     if share_window is None:
-                        share_window = ws.window
-                    glfw.set_key_callback(ws.window, on_key)
-                    glfw.set_mouse_button_callback(ws.window, on_mouse_button)
-                    ws.win_addr = _win_addr(ws.window)
+                        share_window = ws.handle.window
+                    glfw.set_key_callback(ws.handle.window, on_key)
+                    glfw.set_mouse_button_callback(ws.handle.window, on_mouse_button)
+                    ws.win_addr = _win_addr(ws.handle.window)
                     win_to_state[ws.win_addr] = ws
                     ws.render_group = len(active) % NUM_RENDER_GROUPS
                     active.append(ws)
@@ -425,8 +432,8 @@ def run(
                 if not active:
                     msg = "All window spawn attempts failed — check stderr for details"
                     raise RuntimeError(msg)
-                if active[0].window and not macos_always_on_top.ensure_on_top(
-                    active[0].window
+                if active[0].handle and not macos_always_on_top.ensure_on_top(
+                    active[0].handle.window
                 ):
                     print(
                         "Warning: could not elevate windows to floating level",
@@ -436,7 +443,7 @@ def run(
 
             # Check for close requests every 30 frames to amortize OS query cost
             if frame_number % 30 == 0 and any(
-                glfw.window_should_close(ws.window) for ws in active if ws.window
+                glfw.window_should_close(ws.handle.window) for ws in active if ws.handle
             ):
                 break
 
@@ -448,7 +455,7 @@ def run(
             respawn_idx: int | None = None
             if cc > 0.0:
                 for idx, ws in enumerate(active):
-                    if not ws.window or not ws.renderer:
+                    if ws.handle is None:
                         continue
 
                     try:
@@ -458,7 +465,7 @@ def run(
                             dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
                             dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
                             glfw.set_window_pos(
-                                ws.window, ws.x + int(dx), ws.y + int(dy)
+                                ws.handle.window, ws.x + int(dx), ws.y + int(dy)
                             )
 
                         # Message mutation trigger (countdown is in _render_window)
@@ -496,9 +503,9 @@ def run(
                 ws.drift_phase_x = random.uniform(0.0, math.tau)
                 ws.drift_phase_y = random.uniform(0.0, math.tau)
                 ws.glitch = None
-                if ws.window:
+                if ws.handle:
                     try:
-                        glfw.set_window_pos(ws.window, ws.x, ws.y)
+                        glfw.set_window_pos(ws.handle.window, ws.x, ws.y)
                     except OSError as exc:
                         print(
                             f"Respawn position error ({ws.col},{ws.row}): {exc}",
@@ -514,7 +521,7 @@ def run(
 
             # Iterate only the current render group + any flashing windows
             for ws in group_lists[current_group]:
-                if not ws.window or not ws.renderer:
+                if ws.handle is None:
                     continue
                 _try_render_window(ws, base_tuple, cc)
 
@@ -523,7 +530,7 @@ def run(
                 if g == current_group:
                     continue
                 for ws in group_lists[g]:
-                    if ws.flash_remaining > 0 and ws.window and ws.renderer:
+                    if ws.flash_remaining > 0 and ws.handle is not None:
                         _try_render_window(ws, base_tuple, 0.0)
 
             # --- Clean up dead windows ---
@@ -556,15 +563,14 @@ def run(
                 )
     finally:
         for ws in active:
-            if ws.renderer and ws.window:
+            if ws.handle is not None:
                 try:
-                    glfw.make_context_current(ws.window)
-                    ws.renderer.release()
+                    glfw.make_context_current(ws.handle.window)
+                    ws.handle.renderer.release()
                 except (OSError, _mgl.Error) as exc:
                     print(f"Cleanup error (renderer): {exc}", file=sys.stderr)
-            if ws.window:
                 try:
-                    glfw.destroy_window(ws.window)
+                    glfw.destroy_window(ws.handle.window)
                 except OSError as exc:
                     print(f"Cleanup error (window): {exc}", file=sys.stderr)
         try:
