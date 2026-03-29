@@ -52,6 +52,8 @@ class WindowState:
     flash_remaining: int = 0
     window: GlfwWindow | None = None
     renderer: Renderer | None = None
+    win_addr: int = 0
+    dead: bool = False
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
@@ -121,6 +123,7 @@ def _handle_render_error(ws: WindowState) -> None:
                 file=sys.stderr,
             )
     ws.window = None
+    ws.dead = True
 
 
 def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
@@ -393,7 +396,8 @@ def run(
                         share_window = ws.window
                     glfw.set_key_callback(ws.window, on_key)
                     glfw.set_mouse_button_callback(ws.window, on_mouse_button)
-                    win_to_state[_win_addr(ws.window)] = ws
+                    ws.win_addr = _win_addr(ws.window)
+                    win_to_state[ws.win_addr] = ws
                     ws.render_group = len(active) % NUM_RENDER_GROUPS
                     active.append(ws)
                     group_lists[ws.render_group].append(ws)
@@ -509,6 +513,14 @@ def run(
                 for ws in group_lists[g]:
                     if ws.flash_remaining > 0 and ws.window and ws.renderer:
                         _try_render_window(ws, base_tuple, 0.0)
+
+            # --- Clean up dead windows ---
+            if any(ws.dead for ws in active):
+                for ws in active:
+                    if ws.dead and ws.win_addr in win_to_state:
+                        del win_to_state[ws.win_addr]
+                active = [ws for ws in active if not ws.dead]
+                group_lists = [[ws for ws in gl if not ws.dead] for gl in group_lists]
 
             # --- FPS / profile ---
             frame_number += 1
