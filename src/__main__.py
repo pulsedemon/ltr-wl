@@ -27,4 +27,5 @@ def main() -> None:
     run(args.text, initial_state, profile=args.profile)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -74,7 +74,7 @@ def compute_letter_positions(
     Returns (positions, occupied_cells) where col/row and occupied_cells
     use full-screen-grid coordinates (matching compute_noise_positions).
     """
-    full_ox, full_oy, max_cols, _full_rows = _grid_origin(
+    full_ox, full_oy, max_cols, max_rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
 
@@ -82,10 +82,11 @@ def compute_letter_positions(
         return [], set()
 
     slots: list[str | None] = [ch if ch != " " else None for ch in text.upper()]
+    visible_slots = slots[: max_cols * max_rows]
 
-    rows_needed = max(1, (len(slots) + max_cols - 1) // max_cols)
+    rows_needed = max(1, (len(visible_slots) + max_cols - 1) // max_cols)
 
-    cols_this_message = min(len(slots), max_cols)
+    cols_this_message = min(len(visible_slots), max_cols)
     grid_w = cols_this_message * TILE - GAP
     grid_h = rows_needed * TILE - GAP
     origin_x = screen_x + (screen_w - grid_w) // 2
@@ -93,7 +94,7 @@ def compute_letter_positions(
 
     result: list[LetterPosition] = []
     occupied: set[tuple[int, int]] = set()
-    for i, slot in enumerate(slots):
+    for i, slot in enumerate(visible_slots):
         if slot is None:
             continue
         text_col = i % max_cols

@@ -239,19 +239,27 @@ class TestRandomGridPosition:
 
 
 class TestLongTextOverflow:
-    def test_long_text_wraps_to_multiple_rows(self):
+    def test_long_text_is_capped_to_visible_grid(self):
         text = "A" * 100
         positions, _occupied = compute_letter_positions(
             text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
         )
-        assert len(positions) == 100
+        cols, rows = grid_dimensions(400, 400)
+        assert len(positions) == cols * rows
         rows_used = {p.row for p in positions}
         assert len(rows_used) > 1
 
-    def test_long_text_no_crash(self):
+    def test_long_text_positions_stay_in_bounds(self):
         text = "ABCDEFGHIJ" * 20  # 200 chars on a small screen
         positions, occupied = compute_letter_positions(
             text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
         )
-        assert len(positions) == 200
-        assert len(occupied) == 200
+        cols, rows = grid_dimensions(400, 400)
+        assert len(positions) == cols * rows
+        assert len(occupied) == cols * rows
+        for _, _, _, col, row in positions:
+            assert 0 <= col < cols
+            assert 0 <= row < rows
+        for col, row in occupied:
+            assert 0 <= col < cols
+            assert 0 <= row < rows

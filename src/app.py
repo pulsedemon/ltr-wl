@@ -292,6 +292,43 @@ def _refresh_share_window(
     return None
 
 
+def _occupied_noise_cells(
+    active: list[WindowState],
+    *,
+    exclude: WindowState | None = None,
+) -> set[tuple[int, int]]:
+    """Return the set of live noise cells, optionally excluding one window."""
+    return {
+        (ws.col, ws.row)
+        for ws in active
+        if ws is not exclude
+        and ws.kind == "noise"
+        and ws.handle is not None
+        and not ws.dead
+    }
+
+
+def _pick_noise_respawn_position(
+    active: list[WindowState],
+    letter_cells: set[tuple[int, int]],
+    screen_x: int,
+    screen_y: int,
+    screen_w: int,
+    screen_h: int,
+    *,
+    window: WindowState,
+) -> layout.NoisePosition:
+    """Choose a respawn cell that avoids letters and other live noise windows."""
+    occupied = letter_cells | _occupied_noise_cells(active, exclude=window)
+    return layout.random_grid_position(
+        screen_x,
+        screen_y,
+        screen_w,
+        screen_h,
+        occupied_cells=occupied,
+    )
+
+
 def run(
     text: str,
     initial_state: np.ndarray[tuple[int], np.dtype[np.float32]] | None = None,
@@ -511,8 +548,14 @@ def run(
                 ws.seed = random.uniform(0.0, 100.0)
                 ws.hue_offset = random.uniform(0.0, math.tau)
                 ws.speed = random.uniform(0.5, 2.0)
-                ws.x, ws.y, ws.col, ws.row = layout.random_grid_position(
-                    sx, sy, sw, sh, occupied_cells=occupied_cells
+                ws.x, ws.y, ws.col, ws.row = _pick_noise_respawn_position(
+                    active,
+                    occupied_cells,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    window=ws,
                 )
                 ws.drift_phase_x = random.uniform(0.0, math.tau)
                 ws.drift_phase_y = random.uniform(0.0, math.tau)
