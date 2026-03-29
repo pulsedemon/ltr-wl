@@ -56,5 +56,5 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
             win = obj_at(windows, objc.sel_registerName(b"objectAtIndex:"), i)
             set_level(win, set_level_sel, ns_floating_window_level)
 
-    except Exception:
-        pass  # best-effort; GLFW_FLOATING should already work
+    except Exception as exc:
+        print(f"macos_always_on_top: {exc}", file=sys.stderr)

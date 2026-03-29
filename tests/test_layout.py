@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from src.layout import (
+    TILE,
     assign_spawn_times,
     compute_letter_positions,
     compute_noise_positions,
     grid_dimensions,
+    random_grid_position,
 )
 
 WIDTH = 128
@@ -23,11 +25,15 @@ class TestComputeLetterPositions:
         assert len(positions) == 1
         char, x, y, col, row = positions[0]
         assert char == "A"
-        assert abs(x - (1920 // 2 - WIDTH // 2)) <= 15
-        assert abs(y - (1080 // 2 - HEIGHT // 2)) <= 15
-        assert col == 0
-        assert row == 0
+        assert abs(x - (1920 // 2 - WIDTH // 2)) <= JITTER
+        assert abs(y - (1080 // 2 - HEIGHT // 2)) <= JITTER
+        # col/row should be screen-grid center, not (0, 0)
+        total_cols = 1920 // TILE
+        total_rows = 1080 // TILE
+        assert col == total_cols // 2
+        assert row == total_rows // 2
         assert len(occupied) == 1
+        assert (col, row) in occupied
 
     def test_spaces_are_skipped_in_output(self):
         positions, _occupied = compute_letter_positions(
@@ -62,6 +68,27 @@ class TestComputeLetterPositions:
             "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         assert len(occupied) == len(positions)
+        # occupied cells should use the same col/row as the position tuples
+        for _, _, _, col, row in positions:
+            assert (col, row) in occupied
+
+    def test_occupied_cells_are_screen_grid_coordinates(self):
+        positions, occupied = compute_letter_positions(
+            "A", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        # A single centered char should NOT be at (0, 0)
+        assert (0, 0) not in occupied
+        _, _, _, col, row = positions[0]
+        # Should be near center of the screen grid
+        assert col > 0
+        assert row > 0
+
+    def test_empty_string(self):
+        positions, occupied = compute_letter_positions(
+            "", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        assert positions == []
+        assert occupied == set()
 
 
 class TestComputeNoisePositions:
@@ -72,16 +99,26 @@ class TestComputeNoisePositions:
         noise = compute_noise_positions(
             occupied, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
-        tile = WIDTH + GAP
-        total_cells = (1920 // tile) * (1080 // tile)
+        total_cells = (1920 // TILE) * (1080 // TILE)
         assert len(noise) == total_cells - len(occupied)
+
+    def test_noise_excludes_letter_positions(self):
+        """Noise windows must not overlap letter screen-grid cells."""
+        positions, occupied = compute_letter_positions(
+            "HI", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        noise = compute_noise_positions(
+            occupied, screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        letter_cells = {(col, row) for _, _, _, col, row in positions}
+        noise_cells = {(col, row) for _, _, col, row in noise}
+        assert letter_cells & noise_cells == set()
 
     def test_no_letters_fills_entire_grid(self):
         noise = compute_noise_positions(
             set(), screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
-        tile = WIDTH + GAP
-        total_cells = (1920 // tile) * (1080 // tile)
+        total_cells = (1920 // TILE) * (1080 // TILE)
         assert len(noise) == total_cells
 
     def test_positions_near_screen_bounds(self):
@@ -139,3 +176,21 @@ class TestAssignSpawnTimes:
         noise_times, letter_times = assign_spawn_times(noise_count=5, letter_count=1)
         assert len(noise_times) == 5
         assert letter_times == [0.3]
+
+
+class TestRandomGridPosition:
+    def test_returns_within_screen(self):
+        for _ in range(50):
+            x, y, col, row = random_grid_position(0, 0, 1920, 1080)
+            assert x >= -JITTER
+            assert y >= -JITTER
+            assert col >= 0
+            assert row >= 0
+            assert col < 1920 // TILE
+            assert row < 1080 // TILE
+
+    def test_respects_screen_offset(self):
+        for _ in range(50):
+            x, y, _col, _row = random_grid_position(100, 50, 800, 600)
+            assert x >= 100 - JITTER
+            assert y >= 50 - JITTER

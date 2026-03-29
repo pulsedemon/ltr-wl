@@ -76,6 +76,11 @@ class TestSceneUpdate:
         scene.update(30.0)
         assert float(scene.chaos) > 0.0
 
+    def test_chaos_has_floor_after_update(self):
+        scene = Scene()
+        scene.update(0.001)
+        assert float(scene.chaos) >= 0.15
+
     def test_hue_wraps_around(self):
         scene = Scene()
         # Advance enough for hue to wrap

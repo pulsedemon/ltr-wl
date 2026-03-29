@@ -9,6 +9,16 @@ import numpy as np
 
 CHAOS_RAMP_SECONDS = 30.0
 
+_UNIFORM_KEYS = (
+    "u_time",
+    "u_seed",
+    "u_chaos",
+    "u_chaos_clock",
+    "u_hue",
+    "u_rot_cos",
+    "u_rot_sin",
+)
+
 
 class Scene:
     def __init__(self) -> None:
@@ -23,20 +33,12 @@ class Scene:
         t = self.t
         self.chaos_clock = min(1.0, (t / CHAOS_RAMP_SECONDS) ** 0.5)
         self.seed += dt * 0.1
+        # 0.15 floor: shapes always have organic wobble even before chaos ramps up
         self.chaos = 0.15 + (0.5 + 0.5 * math.sin(t * 0.7)) * self.chaos_clock * 0.85
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (2.0 * math.pi)
 
     def get_uniforms(self) -> dict[str, float]:
-        rot_angle = self.t * 0.5 + self.seed
-        return {
-            "u_time": self.t,
-            "u_seed": self.seed,
-            "u_chaos": self.chaos,
-            "u_chaos_clock": self.chaos_clock,
-            "u_hue": self.hue,
-            "u_rot_cos": math.cos(rot_angle),
-            "u_rot_sin": math.sin(rot_angle),
-        }
+        return dict(zip(_UNIFORM_KEYS, self.get_uniforms_tuple(), strict=True))
 
     def get_uniforms_tuple(self) -> tuple[float, ...]:
         """Return base uniforms as a fixed-order tuple (no dict allocation).

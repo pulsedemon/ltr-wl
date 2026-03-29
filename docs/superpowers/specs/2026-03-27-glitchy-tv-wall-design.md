@@ -1,5 +1,11 @@
 # Glitchy TV Wall — Design Spec
 
+> **HISTORICAL:** This spec was the original design document. The implementation
+> diverged in several areas: noise windows fill the entire screen grid instead of
+> 2x letter count; spawn timing is 0-5s not 0-2s; positions are grid-aligned with
+> jitter not randomly scattered; scene.py and scene.frag were heavily modified
+> (chaos clock, uniforms, visual effects). See the source code for current behavior.
+
 ## Problem
 
 The program currently tiles the screen with a uniform grid of identical 128x128 windows all rendering the same animation. It's a cool demo but not insane. Every window shows the same frame — there's no individuality, no message, no chaos.

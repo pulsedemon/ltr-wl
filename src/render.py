@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import moderngl
@@ -75,9 +76,15 @@ class Renderer:
 
         # Build ordered uniform list for fast-path drawing
         order = GLYPH_UNIFORM_ORDER if frag == "glyph.frag" else SCENE_UNIFORM_ORDER
-        self._ordered_uniforms: list[moderngl.Uniform] = [
-            self._uniform_cache[n] for n in order if n in self._uniform_cache
-        ]
+        self._ordered_uniforms: list[moderngl.Uniform] = []
+        for n in order:
+            if n in self._uniform_cache:
+                self._ordered_uniforms.append(self._uniform_cache[n])
+            else:
+                print(
+                    f"Warning: uniform {n!r} not found in {frag}",
+                    file=sys.stderr,
+                )
 
     def draw(self, uniforms: dict[str, float]) -> None:
         self.ctx.clear(0.0, 0.0, 0.0)
@@ -90,7 +97,7 @@ class Renderer:
     def draw_fast(self, values: tuple[float, ...]) -> None:
         """Draw with pre-ordered uniform values (no dict/string overhead)."""
         self.ctx.clear(0.0, 0.0, 0.0)
-        for u, v in zip(self._ordered_uniforms, values, strict=False):
+        for u, v in zip(self._ordered_uniforms, values, strict=True):
             u.value = v
         self.vao.render(moderngl.TRIANGLE_STRIP)
 

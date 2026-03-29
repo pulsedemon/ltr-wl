@@ -92,3 +92,8 @@ class TestPlayTone:
         call_args = mock_play.call_args  # type: ignore[reportUnknownVariableType]
         assert isinstance(call_args[0][0], np.ndarray)
         assert call_args[1]["samplerate"] == SAMPLE_RATE
+
+    @patch("sounddevice.play", side_effect=RuntimeError("no device"))
+    def test_play_tone_handles_playback_error(self, _mock_play):  # type: ignore[reportUnknownParameterType]
+        # Should not raise even if sd.play fails
+        play_tone(0, 0, 1)

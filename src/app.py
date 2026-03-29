@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import math
 import random
+import sys
 import time as _time
 from collections import deque
 from dataclasses import dataclass
@@ -86,7 +87,11 @@ def _make_glyph_values(base: tuple[float, ...], ws: WindowState) -> tuple[float,
 
 def _win_addr(win: object) -> int:
     """Return the stable native pointer address of a GLFW window handle."""
-    return ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
+    addr = ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
+    if addr is None:
+        msg = "GLFW window handle is null"
+        raise ValueError(msg)
+    return addr
 
 
 def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
@@ -124,6 +129,33 @@ def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) ->
         ws.flash_remaining -= 1
 
 
+def _make_window_state(
+    kind: Literal["letter", "noise"],
+    x: int,
+    y: int,
+    col: int,
+    row: int,
+    spawn_time: float,
+    char: str = "",
+) -> WindowState:
+    """Create a WindowState with randomized visual parameters."""
+    return WindowState(
+        kind=kind,
+        x=x,
+        y=y,
+        char=char,
+        original_char=char,
+        seed=random.uniform(0.0, 100.0),
+        hue_offset=random.uniform(0.0, 2.0 * math.pi),
+        speed=random.uniform(0.5, 2.0) if kind == "noise" else 1.0,
+        spawn_time=spawn_time,
+        col=col,
+        row=row,
+        drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
+        drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
+    )
+
+
 def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     """Create a GLFW window + renderer for the given WindowState.
 
@@ -143,7 +175,8 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
         ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
-    except Exception:
+    except Exception as exc:
+        print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
     ws.window = win
@@ -186,41 +219,11 @@ def run(
     pending_list: list[WindowState] = []
 
     for i, (x, y, nc, nr) in enumerate(noise_positions):
-        pending_list.append(
-            WindowState(
-                kind="noise",
-                x=x,
-                y=y,
-                char="",
-                original_char="",
-                seed=random.uniform(0.0, 100.0),
-                hue_offset=random.uniform(0.0, 2.0 * math.pi),
-                speed=random.uniform(0.5, 2.0),
-                spawn_time=noise_times[i],
-                col=nc,
-                row=nr,
-                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
-                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
-            )
-        )
+        pending_list.append(_make_window_state("noise", x, y, nc, nr, noise_times[i]))
 
     for i, (ch, x, y, lc, lr) in enumerate(letter_positions):
         pending_list.append(
-            WindowState(
-                kind="letter",
-                x=x,
-                y=y,
-                char=ch,
-                original_char=ch,
-                seed=random.uniform(0.0, 100.0),
-                hue_offset=random.uniform(0.0, 2.0 * math.pi),
-                speed=1.0,
-                spawn_time=letter_times[i],
-                col=lc,
-                row=lr,
-                drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
-                drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
-            )
+            _make_window_state("letter", x, y, lc, lr, letter_times[i], char=ch)
         )
 
     # Sort by spawn time, then convert to deque for O(1) popleft
@@ -359,21 +362,7 @@ def run(
                 ws.seed = random.uniform(0.0, 100.0)
                 ws.hue_offset = random.uniform(0.0, 2.0 * math.pi)
                 ws.speed = random.uniform(0.5, 2.0)
-                # Grid-aligned position with jitter (matches initial layout)
-                tile = layout.WIDTH + layout.GAP
-                n_cols = max(1, sw // tile)
-                n_rows = max(1, sh // tile)
-                grid_w = n_cols * tile - layout.GAP
-                grid_h = n_rows * tile - layout.GAP
-                origin_x = sx + (sw - grid_w) // 2
-                origin_y = sy + (sh - grid_h) // 2
-                col = random.randint(0, n_cols - 1)
-                row = random.randint(0, n_rows - 1)
-                jit = layout.JITTER
-                ws.x = origin_x + col * tile + random.randint(-jit, jit)
-                ws.y = origin_y + row * tile + random.randint(-jit, jit)
-                ws.col = col
-                ws.row = row
+                ws.x, ws.y, ws.col, ws.row = layout.random_grid_position(sx, sy, sw, sh)
                 ws.drift_phase_x = random.uniform(0.0, 2.0 * math.pi)
                 ws.drift_phase_y = random.uniform(0.0, 2.0 * math.pi)
                 ws.glitch_frames_remaining = 0
@@ -428,6 +417,6 @@ def run(
                     glfw.make_context_current(ws.window)
                     ws.renderer.release()
                     glfw.destroy_window(ws.window)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    print(f"Cleanup error: {exc}", file=sys.stderr)
         glfw.terminate()

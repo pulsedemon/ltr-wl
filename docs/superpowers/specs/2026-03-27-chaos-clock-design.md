@@ -1,5 +1,10 @@
 # Chaos Clock: Escalating Insanity
 
+> **HISTORICAL:** This spec was the original design document. The implementation
+> diverged: ramp curve uses square-root `(t/30)^0.5` not quadratic; chaos has a
+> 0.15 floor for organic wobble at startup; noise respawn reuses existing windows
+> instead of destroy/create. See the source code for current behavior.
+
 ## Purpose
 
 Transform the static TV wall into a living art piece that descends into visual madness over 30 seconds. A central `chaos_clock` (0→1 ramp) drives all new behaviors so the piece starts almost calm and ends in total chaos.

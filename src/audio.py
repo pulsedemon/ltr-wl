@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import numpy.typing as npt
 
@@ -47,8 +49,13 @@ def synthesize_tone(freq: float, chaos: float = 0.0) -> npt.NDArray[np.float32]:
 
 def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     """Synthesize and play a tone for the given grid position."""
-    import sounddevice as sd  # type: ignore[import-untyped]
-
+    try:
+        import sounddevice as sd  # type: ignore[import-untyped]
+    except ImportError:
+        return
     freq = grid_to_freq(col, row, total_rows)
     wave = synthesize_tone(freq, chaos)
-    sd.play(wave, samplerate=SAMPLE_RATE)
+    try:
+        sd.play(wave, samplerate=SAMPLE_RATE)
+    except Exception as exc:
+        print(f"play_tone: {exc}", file=sys.stderr)
