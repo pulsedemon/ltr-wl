@@ -21,7 +21,7 @@ def main() -> None:
     if args.preset:
         try:
             initial_state = io_npy.load_preset(args.preset)
-        except (FileNotFoundError, ValueError, OSError) as exc:
+        except (FileNotFoundError, TypeError, ValueError, OSError) as exc:
             parser.error(f"Failed to load preset: {exc}")
 
     run(args.text, initial_state, profile=args.profile)

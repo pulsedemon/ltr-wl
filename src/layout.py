@@ -3,6 +3,36 @@
 from __future__ import annotations
 
 import random
+from typing import NamedTuple
+
+
+class GridOrigin(NamedTuple):
+    """Origin and dimensions of the full-screen grid."""
+
+    origin_x: int
+    origin_y: int
+    cols: int
+    rows: int
+
+
+class LetterPosition(NamedTuple):
+    """Position of a letter window in the grid."""
+
+    char: str
+    x: int
+    y: int
+    col: int
+    row: int
+
+
+class NoisePosition(NamedTuple):
+    """Position of a noise window in the grid."""
+
+    x: int
+    y: int
+    col: int
+    row: int
+
 
 WIDTH = 128
 HEIGHT = 128
@@ -13,7 +43,7 @@ JITTER = 15
 
 def _grid_origin(
     screen_x: int, screen_y: int, screen_w: int, screen_h: int
-) -> tuple[int, int, int, int]:
+) -> GridOrigin:
     """Return (origin_x, origin_y, cols, rows) for the full-screen grid."""
     cols = max(1, screen_w // TILE)
     rows = max(1, screen_h // TILE)
@@ -21,7 +51,7 @@ def _grid_origin(
     grid_h = rows * TILE - GAP
     origin_x = screen_x + (screen_w - grid_w) // 2
     origin_y = screen_y + (screen_h - grid_h) // 2
-    return origin_x, origin_y, cols, rows
+    return GridOrigin(origin_x, origin_y, cols, rows)
 
 
 def compute_letter_positions(
@@ -30,7 +60,7 @@ def compute_letter_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> tuple[list[tuple[str, int, int, int, int]], set[tuple[int, int]]]:
+) -> tuple[list[LetterPosition], set[tuple[int, int]]]:
     """Compute (char, x, y, col, row) for each non-space character in text.
 
     Lays characters out in a centered grid with gaps for spaces and
@@ -56,7 +86,7 @@ def compute_letter_positions(
     origin_x = screen_x + (screen_w - grid_w) // 2
     origin_y = screen_y + (screen_h - grid_h) // 2
 
-    result: list[tuple[str, int, int, int, int]] = []
+    result: list[LetterPosition] = []
     occupied: set[tuple[int, int]] = set()
     for i, slot in enumerate(slots):
         if slot is None:
@@ -70,7 +100,7 @@ def compute_letter_positions(
         occupied.add((screen_col, screen_row))
         x = px + random.randint(-JITTER, JITTER)
         y = py + random.randint(-JITTER, JITTER)
-        result.append((slot, x, y, screen_col, screen_row))
+        result.append(LetterPosition(slot, x, y, screen_col, screen_row))
 
     return result, occupied
 
@@ -81,20 +111,20 @@ def compute_noise_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> list[tuple[int, int, int, int]]:
+) -> list[NoisePosition]:
     """Fill every grid cell not occupied by a letter with a noise window."""
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
 
-    results: list[tuple[int, int, int, int]] = []
+    results: list[NoisePosition] = []
     for row in range(rows):
         for col in range(cols):
             if (col, row) in occupied_cells:
                 continue
             x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
             y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
-            results.append((x, y, col, row))
+            results.append(NoisePosition(x, y, col, row))
 
     random.shuffle(results)
     return results
@@ -107,7 +137,7 @@ def grid_dimensions(screen_w: int, screen_h: int) -> tuple[int, int]:
 
 def random_grid_position(
     screen_x: int, screen_y: int, screen_w: int, screen_h: int
-) -> tuple[int, int, int, int]:
+) -> NoisePosition:
     """Return (x, y, col, row) for a random grid cell with jitter."""
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
@@ -116,7 +146,7 @@ def random_grid_position(
     row = random.randint(0, rows - 1)
     x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
     y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
-    return x, y, col, row
+    return NoisePosition(x, y, col, row)
 
 
 def assign_spawn_times(

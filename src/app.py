@@ -97,12 +97,19 @@ def _win_addr(win: object) -> int:
 
 
 def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
-    """Render a single window: context switch, draw, swap."""
-    assert ws.window is not None
-    assert ws.renderer is not None
+    """Render one frame for a window, ticking mutation/glitch/flash timers.
+
+    Callers must ensure *ws.window* and *ws.renderer* are not None.
+    May randomly trigger a new glitch sequence when *cc* > 0.
+    """
+    if ws.window is None or ws.renderer is None:
+        return
     glfw.make_context_current(ws.window)
 
-    # Mutation timer ticks on each render (regardless of glitch state)
+    # Mutation timer ticks on each render (regardless of glitch state).
+    # With render-group partitioning each window renders every
+    # NUM_RENDER_GROUPS frames, so countdowns advance per-render,
+    # not per-real-frame.
     if ws.kind == "letter" and ws.mutate_frames_remaining > 0:
         ws.mutate_frames_remaining -= 1
         if ws.mutate_frames_remaining == 0:
@@ -169,8 +176,8 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     """Create a GLFW window + renderer for the given WindowState.
 
     If *share* is provided, the new window shares the GL context's object
-    namespace (programs, buffers) with the share window, making context
-    switches between them cheaper.
+    namespace (textures, buffers, programs) with the share window.  This
+    avoids duplicating GPU resources but does not reduce context-switch cost.
     """
     win = glfw.create_window(WIDTH, HEIGHT, "npy", None, share)
     if not win:
@@ -184,13 +191,21 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     glfw.make_context_current(win)
     glfw.swap_interval(0)
 
-    # Reset ModernGL's cached default context so create_context() binds to this window
-    _mgl._store.default_context = None  # type: ignore[attr-defined]
+    # HACK: Reset ModernGL's cached default context so create_context()
+    # binds to this window.  Accesses private API; may break on upgrades.
+    try:
+        _mgl._store.default_context = None  # type: ignore[attr-defined]
+    except AttributeError:
+        print(
+            "_spawn_window: ModernGL internal API (_store.default_context) "
+            "not found — context sharing may fail",
+            file=sys.stderr,
+        )
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
         ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
-    except _mgl.Error as exc:
+    except (_mgl.Error, OSError) as exc:
         print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
@@ -410,7 +425,14 @@ def run(
             for ws in group_lists[current_group]:
                 if not ws.window or not ws.renderer:
                     continue
-                _render_window(ws, base_tuple, cc)
+                try:
+                    _render_window(ws, base_tuple, cc)
+                except Exception as exc:
+                    print(
+                        f"Render error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                        file=sys.stderr,
+                    )
+                    ws.window = None
 
             # Render flashing windows from other groups (click feedback)
             for g in range(NUM_RENDER_GROUPS):
@@ -418,7 +440,14 @@ def run(
                     continue
                 for ws in group_lists[g]:
                     if ws.flash_remaining > 0 and ws.window and ws.renderer:
-                        _render_window(ws, base_tuple, cc)
+                        try:
+                            _render_window(ws, base_tuple, cc)
+                        except Exception as exc:
+                            print(
+                                f"Render error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                                file=sys.stderr,
+                            )
+                            ws.window = None
 
             # --- FPS / profile ---
             frame_number += 1
