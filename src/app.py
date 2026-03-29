@@ -24,7 +24,8 @@ GlfwWindow = NewType("GlfwWindow", object)
 WIDTH = 128
 HEIGHT = 128
 FLASH_FRAMES = 8  # click-feedback flash duration in render ticks
-# round-robin; each window renders once every N frames (~15 FPS per window at 60 FPS)
+# round-robin; each window renders once every N frames
+# (e.g. ~15 FPS per window if the loop runs at 60 FPS)
 NUM_RENDER_GROUPS = 4
 
 
@@ -78,6 +79,14 @@ class WindowState:
     handle: WindowHandle | None = None
     win_addr: int = 0
     dead: bool = False
+
+    def __post_init__(self) -> None:
+        if self.kind == "letter" and len(self.char) != 1:
+            msg = f"letter window requires single char, got {self.char!r}"
+            raise ValueError(msg)
+        if self.kind == "noise" and self.char != "":
+            msg = f"noise window must have empty char, got {self.char!r}"
+            raise ValueError(msg)
 
     def respawn(
         self,
@@ -133,7 +142,11 @@ def _make_glyph_values(base: BaseUniforms, ws: WindowState) -> GlyphUniforms:
 
 def _win_addr(win: object) -> int:
     """Return the stable native pointer address of a GLFW window handle."""
-    addr = ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
+    try:
+        addr = ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
+    except ctypes.ArgumentError as exc:
+        msg = f"invalid GLFW window handle: {exc}"
+        raise ValueError(msg) from exc
     if addr is None:
         msg = "GLFW window handle is null"
         raise ValueError(msg)
@@ -437,41 +450,47 @@ def run(
 
     def on_key(_win: object, key: int, _scancode: int, action: int, _mods: int) -> None:
         nonlocal should_quit
-        if action != glfw.PRESS:
-            return
-        if key in (glfw.KEY_ESCAPE, glfw.KEY_Q):
-            should_quit = True
-        elif key == glfw.KEY_S:
-            try:
-                io_npy.save_preset("preset.npy", scene.to_array())
-            except OSError as exc:
-                print(f"Failed to save preset: {exc}", file=sys.stderr)
-        elif key == glfw.KEY_F and active:
-            ws0 = active[0]
-            if ws0.handle is not None:
+        try:
+            if action != glfw.PRESS:
+                return
+            if key in (glfw.KEY_ESCAPE, glfw.KEY_Q):
+                should_quit = True
+            elif key == glfw.KEY_S:
                 try:
-                    glfw.make_context_current(ws0.handle.window)
-                    io_npy.dump_framebuffer(
-                        ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
-                    )
-                except (OSError, _mgl.Error, ValueError, AttributeError) as exc:
-                    print(f"Failed to dump frame: {exc}", file=sys.stderr)
+                    io_npy.save_preset("preset.npy", scene.to_array())
+                except OSError as exc:
+                    print(f"Failed to save preset: {exc}", file=sys.stderr)
+            elif key == glfw.KEY_F and active:
+                ws0 = active[0]
+                if ws0.handle is not None:
+                    try:
+                        glfw.make_context_current(ws0.handle.window)
+                        io_npy.dump_framebuffer(
+                            ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
+                        )
+                    except (OSError, _mgl.Error, ValueError, AttributeError) as exc:
+                        print(f"Failed to dump frame: {exc}", file=sys.stderr)
+        except Exception as exc:
+            print(f"on_key: unexpected error: {exc}", file=sys.stderr)
 
     def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
-        if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
-            return
         try:
-            ws = win_to_state.get(_win_addr(win))
-        except ValueError as exc:
-            print(f"on_mouse_button: {exc}", file=sys.stderr)
-            return
-        if ws is None:
-            return
-        ws.flash_remaining = FLASH_FRAMES
-        try:
-            audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
-        except OSError as exc:
-            print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
+            if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
+                return
+            try:
+                ws = win_to_state.get(_win_addr(win))
+            except ValueError as exc:
+                print(f"on_mouse_button: {exc}", file=sys.stderr)
+                return
+            if ws is None:
+                return
+            ws.flash_remaining = FLASH_FRAMES
+            try:
+                audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
+            except OSError as exc:
+                print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
+        except Exception as exc:
+            print(f"on_mouse_button: unexpected error: {exc}", file=sys.stderr)
 
     # --- main loop ---
     start_time = glfw.get_time()

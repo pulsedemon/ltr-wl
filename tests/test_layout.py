@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from src.layout import (
     GAP,
     HEIGHT,
     JITTER,
     TILE,
     WIDTH,
+    GridOrigin,
     assign_spawn_times,
     compute_letter_positions,
     compute_noise_positions,
@@ -292,3 +295,37 @@ class TestLongTextOverflow:
         for col, row in occupied:
             assert 0 <= col < cols
             assert 0 <= row < rows
+
+
+class TestGridOriginValidation:
+    def test_valid_construction(self):
+        g = GridOrigin(0, 0, 10, 10)
+        assert g.cols == 10
+        assert g.rows == 10
+
+    def test_rejects_zero_cols(self):
+        with pytest.raises(ValueError, match="cols and rows must be >= 1"):
+            GridOrigin(0, 0, 0, 5)
+
+    def test_rejects_zero_rows(self):
+        with pytest.raises(ValueError, match="cols and rows must be >= 1"):
+            GridOrigin(0, 0, 5, 0)
+
+    def test_rejects_negative(self):
+        with pytest.raises(ValueError, match="cols and rows must be >= 1"):
+            GridOrigin(0, 0, -1, -1)
+
+
+class TestComputeLetterPositionsUppercase:
+    def test_lowercase_converted_to_uppercase(self):
+        random.seed(42)
+        positions, _occupied = compute_letter_positions(
+            "abc", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        assert [p.char for p in positions] == ["A", "B", "C"]
+
+
+class TestAssignSpawnTimesTwoLetters:
+    def test_two_letters_span_0_3_to_0_6(self):
+        _, letter_times = assign_spawn_times(noise_count=0, letter_count=2)
+        assert letter_times == [pytest.approx(0.3), pytest.approx(0.6)]

@@ -7,16 +7,30 @@ import sys
 from typing import NamedTuple
 
 
-class GridOrigin(NamedTuple):
-    """Origin and dimensions of the full-screen grid.
-
-    Invariant: cols >= 1 and rows >= 1 (enforced by _grid_origin factory).
-    """
-
+class _GridOriginBase(NamedTuple):
     origin_x: int
     origin_y: int
     cols: int
     rows: int
+
+
+class GridOrigin(_GridOriginBase):
+    """Origin and dimensions of the full-screen grid.
+
+    Invariant: cols >= 1 and rows >= 1.
+    """
+
+    def __new__(
+        cls,
+        origin_x: int,
+        origin_y: int,
+        cols: int,
+        rows: int,
+    ) -> GridOrigin:
+        if cols < 1 or rows < 1:
+            msg = f"cols and rows must be >= 1, got cols={cols}, rows={rows}"
+            raise ValueError(msg)
+        return super().__new__(cls, origin_x, origin_y, cols, rows)
 
 
 class LetterPosition(NamedTuple):

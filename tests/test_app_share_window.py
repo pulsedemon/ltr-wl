@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import math
 import sys
 from types import ModuleType
 from typing import Any
@@ -123,3 +124,141 @@ def test_pick_noise_respawn_position_avoids_other_noise_cells(
         288,
         occupied_cells={(1, 0), (0, 1)},
     )
+
+
+# --- GlitchState tests ---
+
+
+def test_glitch_state_rejects_zero_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    with pytest.raises(ValueError, match="positive"):
+        app_mod.GlitchState(frames_remaining=0, mode="black")
+
+
+def test_glitch_state_rejects_negative_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    with pytest.raises(ValueError, match="positive"):
+        app_mod.GlitchState(frames_remaining=-5, mode="static")
+
+
+def test_glitch_state_tick_countdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    g = app_mod.GlitchState(frames_remaining=3, mode="freeze")
+    assert g.tick() is True  # 3 -> 2
+    assert g.tick() is True  # 2 -> 1
+    assert g.tick() is False  # 1 -> 0
+    assert g.frames_remaining == 0
+
+
+# --- WindowState tests ---
+
+
+def test_window_state_letter_requires_single_char(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    with pytest.raises(ValueError, match="single char"):
+        app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="")
+
+
+def test_window_state_noise_rejects_nonempty_char(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    with pytest.raises(ValueError, match="empty char"):
+        app_mod.WindowState(
+            kind="noise",
+            x=0,
+            y=0,
+            char="X",
+            original_char="X",
+            seed=1.0,
+            hue_offset=0.0,
+            speed=1.0,
+            spawn_time=0.0,
+        )
+
+
+def test_window_state_respawn_updates_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+    ws.glitch = app_mod.GlitchState(frames_remaining=5, mode="black")
+    original_kind = ws.kind
+    original_handle = ws.handle
+
+    ws.respawn(
+        seed=99.0,
+        hue_offset=1.5,
+        speed=2.0,
+        position=(10, 20, 3, 4),
+        drift_phase_x=0.1,
+        drift_phase_y=0.2,
+    )
+
+    assert ws.seed == 99.0
+    assert ws.hue_offset == 1.5
+    assert ws.speed == 2.0
+    assert ws.x == 10
+    assert ws.y == 20
+    assert ws.col == 3
+    assert ws.row == 4
+    assert ws.drift_phase_x == 0.1
+    assert ws.drift_phase_y == 0.2
+    assert ws.glitch is None
+    # Preserved fields
+    assert ws.kind == original_kind
+    assert ws.handle == original_handle
+
+
+# --- _make_scene_values / _make_glyph_values tests ---
+
+
+def test_make_scene_values_time_scaling(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    base = app_mod.BaseUniforms(t=10.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=0.0)
+    ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+    ws.speed = 2.0
+
+    vals = app_mod._make_scene_values(base, ws)
+    assert vals.u_time == pytest.approx(20.0)
+
+
+def test_make_scene_values_hue_wrapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    base = app_mod.BaseUniforms(t=1.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=5.0)
+    ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+    ws.hue_offset = 3.0
+
+    vals = app_mod._make_scene_values(base, ws)
+    assert vals.u_hue == pytest.approx((5.0 + 3.0) % math.tau)
+
+
+def test_make_scene_values_flash_normalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+
+    base = app_mod.BaseUniforms(t=1.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=0.0)
+    ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+
+    # No flash
+    ws.flash_remaining = 0
+    vals = app_mod._make_scene_values(base, ws)
+    assert vals.u_flash == 0.0
+
+    # Active flash
+    ws.flash_remaining = 4
+    vals = app_mod._make_scene_values(base, ws)
+    assert vals.u_flash == pytest.approx(4.0 / app_mod.FLASH_FRAMES)
+
+
+def test_make_glyph_values_char_ordinal(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+
+    base = app_mod.BaseUniforms(t=1.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=0.0)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="Z")
+
+    vals = app_mod._make_glyph_values(base, ws)
+    assert vals.u_char == float(ord("Z"))

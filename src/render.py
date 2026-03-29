@@ -109,6 +109,8 @@ class Renderer:
 
     def draw_fast(self, values: SceneUniforms | GlyphUniforms) -> None:
         """Draw with pre-ordered uniform values (no dict/string overhead)."""
+        if self._released:
+            return
         self.ctx.clear(0.0, 0.0, 0.0)
         for u, v in zip(self._ordered_uniforms, values, strict=True):
             u.value = v
