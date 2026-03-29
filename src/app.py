@@ -280,7 +280,7 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     Each window still creates its own ModernGL context, shader program,
     and buffer objects.
     """
-    win = glfw.create_window(WIDTH, HEIGHT, "npy", None, share)
+    win = GlfwWindow(glfw.create_window(WIDTH, HEIGHT, "npy", None, share))
     if not win:
         print(
             f"_spawn_window: glfw.create_window failed for {ws.kind!r}"
