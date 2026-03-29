@@ -284,7 +284,7 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
         _mgl._store.default_context = None  # type: ignore[attr-defined]
     except AttributeError:
         print(
-            f"_spawn_window: ModernGL {_mgl.__version__} internal API "
+            f"_spawn_window: ModernGL {getattr(_mgl, '__version__', '?')} internal API "
             "(_store.default_context) not found — cannot isolate GL context; "
             "consider pinning moderngl<6",
             file=sys.stderr,

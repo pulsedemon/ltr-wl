@@ -82,7 +82,9 @@ class Renderer:
             if isinstance(member, moderngl.Uniform):
                 self._uniform_cache[name] = member
 
-        self.prog["u_resolution"].value = (float(width), float(height))
+        u_res = self.prog["u_resolution"]
+        if isinstance(u_res, moderngl.Uniform):
+            u_res.value = (float(width), float(height))
 
         # Build ordered uniform list for fast-path drawing
         # Assumes exactly two shader types; new shaders need explicit mapping here

@@ -24,7 +24,7 @@ def load_preset(
     if data.ndim != 1:
         msg = f"Expected 1-D preset array, got {data.ndim}-D"
         raise ValueError(msg)
-    arr = data.astype(np.float32, copy=False)
+    arr: npt.NDArray[np.float32] = data.astype(np.float32, copy=False)
     if len(arr) < 4:
         msg = f"Preset array too short: expected >= 4 elements, got {len(arr)}"
         raise ValueError(msg)
