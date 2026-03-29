@@ -141,17 +141,15 @@ class TestSceneUniformsTuple:
         scene.update(2.5)
         d = scene.get_uniforms()
         t = scene.get_uniforms_tuple()
-        expected_order = [
-            "u_time",
-            "u_seed",
-            "u_chaos",
-            "u_chaos_clock",
-            "u_hue",
-            "u_rot_cos",
-            "u_rot_sin",
-        ]
-        for i, key in enumerate(expected_order):
-            assert t[i] == pytest.approx(d[key]), f"Mismatch at index {i} ({key})"
+        field_to_key = {
+            "t": "u_time",
+            "seed": "u_seed",
+            "chaos": "u_chaos",
+            "chaos_clock": "u_chaos_clock",
+            "hue": "u_hue",
+        }
+        for field, key in field_to_key.items():
+            assert getattr(t, field) == pytest.approx(d[key]), f"Mismatch for {field}"
 
     def test_tuple_values_are_floats(self):
         scene = Scene()
@@ -224,3 +222,12 @@ class TestSceneSerialization:
         arr = np.array([1.0, 2.0, float("inf"), 1.0], dtype=np.float32)
         with pytest.raises(ValueError, match="non-finite"):
             scene.from_array(arr)
+
+
+class TestSceneEdgeCases:
+    def test_negative_dt_clamps_chaos_clock(self):
+        """Negative dt making t negative doesn't crash — chaos_clock stays safe."""
+        scene = Scene()
+        scene.update(-1.0)
+        assert scene.t == -1.0  # raw t goes negative
+        assert scene.chaos_clock >= 0.0  # guarded by max(0.0, t)

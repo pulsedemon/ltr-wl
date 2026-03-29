@@ -7,6 +7,8 @@ import sys
 from types import ModuleType
 from unittest.mock import MagicMock
 
+import pytest
+
 
 def test_import_has_no_side_effects(monkeypatch):  # type: ignore[reportUnknownParameterType]
     fake_app = ModuleType("src.app")
@@ -44,3 +46,25 @@ def test_main_invokes_run_with_parsed_args(
 
     load_preset.assert_called_once_with("preset.npy")
     run.assert_called_once_with("HELLO", "preset-state", profile=True)
+
+
+def test_main_exits_on_preset_load_failure(
+    monkeypatch,  # type: ignore[reportUnknownParameterType]
+):
+    monkeypatch.setattr(sys, "argv", ["npy", "HELLO", "--preset", "bad.npy"])
+    sys.modules.pop("src.__main__", None)
+
+    main_mod = importlib.import_module("src.__main__")
+    monkeypatch.setattr(
+        main_mod.io_npy,
+        "load_preset",
+        MagicMock(side_effect=FileNotFoundError("not found")),
+    )
+    run_mock = MagicMock()
+    monkeypatch.setattr(main_mod, "run", run_mock)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main_mod.main()
+
+    assert exc_info.value.code == 2
+    run_mock.assert_not_called()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import moderngl
@@ -24,7 +25,17 @@ def load_preset(
     if data.ndim != 1:
         msg = f"Expected 1-D preset array, got {data.ndim}-D"
         raise ValueError(msg)
-    return data.astype(np.float32, copy=False)  # type: ignore[return-value]
+    arr = data.astype(np.float32, copy=False)
+    if len(arr) < 4:
+        msg = f"Preset array too short: expected >= 4 elements, got {len(arr)}"
+        raise ValueError(msg)
+    if len(arr) > 5:
+        warnings.warn(
+            f"Preset array has {len(arr)} elements (expected 4 or 5);"
+            " extra values ignored",
+            stacklevel=2,
+        )
+    return arr  # type: ignore[return-value]
 
 
 def dump_framebuffer(

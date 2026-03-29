@@ -224,6 +224,15 @@ class TestRandomGridPosition:
         result = random_grid_position(0, 0, TILE, TILE, occupied_cells=occupied)
         assert len(result) == 4
 
+    def test_empty_set_treated_as_no_occupied(self):
+        """Empty set is falsy, same as None — all cells are available."""
+        for _ in range(50):
+            _x, _y, col, row = random_grid_position(
+                0, 0, 1920, 1080, occupied_cells=set()
+            )
+            assert col >= 0
+            assert row >= 0
+
     def test_never_returns_occupied_cell_when_free_cells_exist(self):
         cols, rows = grid_dimensions(1920, 1080)
         free_cell = (cols - 1, rows - 1)

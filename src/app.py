@@ -35,8 +35,13 @@ class GlitchState:
     frames_remaining: int
     mode: Literal["black", "static", "freeze"]
 
+    def __post_init__(self) -> None:
+        if self.frames_remaining <= 0:
+            msg = f"frames_remaining must be positive, got {self.frames_remaining}"
+            raise ValueError(msg)
 
-@dataclass
+
+@dataclass(frozen=True)
 class WindowHandle:
     """GLFW window + ModernGL renderer pair (always created together)."""
 
@@ -71,11 +76,7 @@ class WindowState:
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
-    """Build scene uniform values from base uniforms + per-window offsets.
-
-    rot_cos/rot_sin from base are discarded and recomputed per-window
-    using the window's speed and seed.
-    """
+    """Build scene uniform values from base uniforms + per-window offsets."""
     t = base.t * ws.speed
     rot_angle = t * 0.5 + ws.seed
     hue = (base.hue + ws.hue_offset) % math.tau
@@ -388,6 +389,15 @@ def run(
     if initial_state is not None:
         scene.from_array(initial_state)
 
+    # Fail fast if ModernGL's internal API is missing (used by _spawn_window)
+    if not hasattr(_mgl, "_store") or not hasattr(_mgl._store, "default_context"):  # type: ignore[attr-defined]
+        glfw.terminate()
+        msg = (
+            "ModernGL internal API (_store.default_context) not found — "
+            "this version of ModernGL is incompatible"
+        )
+        raise RuntimeError(msg)
+
     # --- callbacks ---
     should_quit = False
     win_to_state: dict[int, WindowState] = {}
@@ -411,7 +421,7 @@ def run(
                     io_npy.dump_framebuffer(
                         ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
                     )
-                except (OSError, _mgl.Error, ValueError) as exc:
+                except (OSError, _mgl.Error, ValueError, AttributeError) as exc:
                     print(f"Failed to dump frame: {exc}", file=sys.stderr)
 
     def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
@@ -427,7 +437,7 @@ def run(
         ws.flash_remaining = FLASH_FRAMES
         try:
             audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
-        except Exception as exc:
+        except (OSError, ImportError) as exc:
             print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
 
     # --- main loop ---
@@ -602,15 +612,16 @@ def run(
             # --- FPS / profile ---
             frame_number += 1
             fps_frame_count += 1
-            elapsed_fps = now - fps_timer
-            if elapsed_fps >= 2.0 and fps_frame_count > 0:
-                fps = fps_frame_count / elapsed_fps
-                print(
-                    f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms"
-                    f"  windows: {len(active)}"
-                )
-                fps_frame_count = 0
-                fps_timer = now
+            if profile:
+                elapsed_fps = now - fps_timer
+                if elapsed_fps >= 2.0 and fps_frame_count > 0:
+                    fps = fps_frame_count / elapsed_fps
+                    print(
+                        f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms"
+                        f"  windows: {len(active)}"
+                    )
+                    fps_frame_count = 0
+                    fps_timer = now
 
             if profile:
                 _t_render = _time.perf_counter()

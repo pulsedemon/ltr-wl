@@ -119,5 +119,5 @@ class Renderer:
         for resource in (self.vao, self.vbo, self.prog, self.ctx):
             try:
                 resource.release()
-            except Exception as exc:
+            except (moderngl.Error, OSError) as exc:
                 print(f"Renderer.release: {exc}", file=sys.stderr)

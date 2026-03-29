@@ -10,16 +10,6 @@ import numpy as np
 
 CHAOS_RAMP_SECONDS = 30.0  # chaos_clock reaches 1.0 here; sqrt ramp hits 50% at ~7.5s
 
-_UNIFORM_KEYS = (
-    "u_time",
-    "u_seed",
-    "u_chaos",
-    "u_chaos_clock",
-    "u_hue",
-    "u_rot_cos",
-    "u_rot_sin",
-)
-
 
 class BaseUniforms(NamedTuple):
     """Base uniform values returned by Scene.get_uniforms_tuple()."""
@@ -29,8 +19,6 @@ class BaseUniforms(NamedTuple):
     chaos: float
     chaos_clock: float
     hue: float
-    rot_cos: float
-    rot_sin: float
 
 
 class Scene:
@@ -45,7 +33,7 @@ class Scene:
 
     def update(self, dt: float) -> None:
         self.t += dt
-        t = self.t
+        t = max(0.0, self.t)  # guard against negative t from clock quirks
         self.chaos_clock = min(1.0, (t / CHAOS_RAMP_SECONDS) ** 0.5)
         self.seed += dt * 0.1
         # 0.15 floor: SDF distortion even before chaos ramps; range [0.15, 1.0]
@@ -53,19 +41,26 @@ class Scene:
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (math.tau)
 
     def get_uniforms(self) -> dict[str, float]:
-        return dict(zip(_UNIFORM_KEYS, self.get_uniforms_tuple(), strict=True))
+        """Return shader uniforms as a dict (includes rot_cos/rot_sin)."""
+        rot_angle = self.t * 0.5 + self.seed
+        return {
+            "u_time": self.t,
+            "u_seed": self.seed,
+            "u_chaos": self.chaos,
+            "u_chaos_clock": self.chaos_clock,
+            "u_hue": self.hue,
+            "u_rot_cos": math.cos(rot_angle),
+            "u_rot_sin": math.sin(rot_angle),
+        }
 
     def get_uniforms_tuple(self) -> BaseUniforms:
         """Return base uniforms as a named tuple (no dict allocation)."""
-        rot_angle = self.t * 0.5 + self.seed
         return BaseUniforms(
             t=self.t,
             seed=self.seed,
             chaos=self.chaos,
             chaos_clock=self.chaos_clock,
             hue=self.hue,
-            rot_cos=math.cos(rot_angle),
-            rot_sin=math.sin(rot_angle),
         )
 
     def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
