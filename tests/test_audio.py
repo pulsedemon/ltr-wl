@@ -12,6 +12,7 @@ import numpy as np
 if "sounddevice" not in sys.modules:
     _mock_sd = ModuleType("sounddevice")
     _mock_sd.play = MagicMock()  # type: ignore[attr-defined]
+    _mock_sd.PortAudioError = type("PortAudioError", (Exception,), {})  # type: ignore[attr-defined]
     sys.modules["sounddevice"] = _mock_sd
 
 from src.audio import (
@@ -93,7 +94,10 @@ class TestPlayTone:
         assert isinstance(call_args[0][0], np.ndarray)
         assert call_args[1]["samplerate"] == SAMPLE_RATE
 
-    @patch("sounddevice.play", side_effect=RuntimeError("no device"))
+    @patch(
+        "sounddevice.play",
+        side_effect=sys.modules["sounddevice"].PortAudioError("no device"),  # type: ignore[union-attr]
+    )
     def test_play_tone_handles_playback_error(self, _mock_play):  # type: ignore[reportUnknownParameterType]
-        # Should not raise even if sd.play fails
+        # Should not raise even if sd.play fails with PortAudioError
         play_tone(0, 0, 1)

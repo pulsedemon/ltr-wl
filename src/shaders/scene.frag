@@ -109,7 +109,8 @@ float map(vec3 p) {
 }
 
 vec3 calcNormal(vec3 p) {
-    // Forward differences: 3 map() calls (hit point d ≈ 0 by definition)
+    // Forward differences with base term dropped: since d ~ 0 at the
+    // hit surface, map(p+e) - map(p) ~ map(p+e). Saves 1 map() call.
     const float e = 0.01;
     return normalize(vec3(
         map(p + vec3(e, 0, 0)),

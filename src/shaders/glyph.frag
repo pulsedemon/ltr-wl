@@ -24,6 +24,7 @@ float hash(vec2 p) {
 // Each row is a 5-bit integer: bit4=left, bit0=right.
 // Chars 32 (space) through 90 (Z) = 59 slots × 7 rows = 413 entries.
 // Unmapped chars in the range have all-zero rows (render blank).
+// Chars outside 32-90 render as a solid filled block (see glyph_line fallback).
 
 const uint FONT_DATA[413] = uint[413](
     0u, 0u, 0u, 0u, 0u, 0u, 0u, 4u, 4u, 4u, 4u, 4u, 0u, 4u,

@@ -1,7 +1,8 @@
-"""macOS fallback to ensure the window stays above all others.
+"""macOS fallback to keep all application windows above other apps.
 
 Uses ctypes to call into the Objective-C runtime and set
-NSWindow.level = NSFloatingWindowLevel.  No-op on other platforms.
+NSWindow.level = NSFloatingWindowLevel on every NSApplication window.
+The *glfw_window* parameter is accepted for API compatibility but unused.
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
         import ctypes
         import ctypes.util
 
-        objc = ctypes.cdll.LoadLibrary(
-            ctypes.util.find_library("objc")  # type: ignore[arg-type]
-        )
+        objc_path = ctypes.util.find_library("objc")
+        if objc_path is None:
+            print("macos_always_on_top: objc library not found", file=sys.stderr)
+            return
+        objc = ctypes.cdll.LoadLibrary(objc_path)
 
         objc.objc_getClass.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = [ctypes.c_char_p]
@@ -56,5 +59,5 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
             win = obj_at(windows, objc.sel_registerName(b"objectAtIndex:"), i)
             set_level(win, set_level_sel, ns_floating_window_level)
 
-    except Exception as exc:
+    except OSError as exc:
         print(f"macos_always_on_top: {exc}", file=sys.stderr)

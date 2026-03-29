@@ -181,6 +181,14 @@ class TestSceneSerialization:
         with pytest.raises(ValueError, match="length >= 4"):
             scene.from_array(np.array([1.0, 2.0], dtype=np.float32))
 
+    def test_from_array_4elem_resets_chaos_clock(self):
+        """Loading a 4-element preset after a 5-element one resets chaos_clock."""
+        scene = Scene()
+        scene.from_array(np.array([1.0, 2.0, 0.5, 1.0, 0.8], dtype=np.float32))
+        assert scene.chaos_clock == pytest.approx(0.8)
+        scene.from_array(np.array([5.0, 1.5, 0.8, 3.14], dtype=np.float32))
+        assert scene.chaos_clock == 0.0
+
     def test_from_array_clamps_chaos_clock(self):
         scene = Scene()
         arr = np.array([1.0, 2.0, 0.5, 1.0, 5.0], dtype=np.float32)

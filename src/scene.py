@@ -72,3 +72,5 @@ class Scene:
         self.hue = float(arr[3])
         if len(arr) > 4:
             self.chaos_clock = max(0.0, min(1.0, float(arr[4])))
+        else:
+            self.chaos_clock = 0.0

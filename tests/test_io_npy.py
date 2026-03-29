@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from src.io_npy import dump_framebuffer, load_preset, save_preset
 
@@ -30,6 +31,18 @@ class TestPresetRoundTrip:
         save_preset(path, state)
         loaded = load_preset(path)
         np.testing.assert_array_equal(loaded, state)
+
+    def test_load_rejects_multidimensional(self, tmp_path: Path):
+        path = tmp_path / "bad.npy"
+        np.save(path, np.zeros((2, 3), dtype=np.float32))
+        with pytest.raises(ValueError, match="1-D"):
+            load_preset(path)
+
+    def test_load_casts_to_float32(self, tmp_path: Path):
+        path = tmp_path / "f64.npy"
+        np.save(path, np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64))
+        loaded = load_preset(path)
+        assert loaded.dtype == np.float32
 
 
 class TestDumpFramebuffer:

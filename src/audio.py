@@ -28,7 +28,7 @@ def grid_to_freq(col: int, row: int, total_rows: int) -> float:
 def synthesize_tone(freq: float, chaos: float = 0.0) -> npt.NDArray[np.float32]:
     """Generate a short percussive tone as a float32 array.
 
-    *chaos* (0-1) adds a slight upward frequency chirp.
+    *chaos* (0-1) adds an upward frequency chirp (up to +50% at chaos=1).
     """
     n_samples = int(SAMPLE_RATE * DURATION)
     t = np.linspace(0.0, DURATION, n_samples, dtype=np.float32)
@@ -66,5 +66,5 @@ def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     wave = synthesize_tone(freq, chaos)
     try:
         sd.play(wave, samplerate=SAMPLE_RATE)
-    except Exception as exc:
+    except sd.PortAudioError as exc:
         print(f"play_tone: {exc}", file=sys.stderr)

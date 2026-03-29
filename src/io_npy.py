@@ -17,7 +17,14 @@ def save_preset(
 def load_preset(
     path: str | Path,
 ) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
-    return np.load(path)  # type: ignore[return-value]
+    data = np.load(path, allow_pickle=False)
+    if not isinstance(data, np.ndarray):
+        msg = f"Expected ndarray in preset file, got {type(data).__name__}"
+        raise TypeError(msg)
+    if data.ndim != 1:
+        msg = f"Expected 1-D preset array, got {data.ndim}-D"
+        raise ValueError(msg)
+    return data.astype(np.float32, copy=False)  # type: ignore[return-value]
 
 
 def dump_framebuffer(

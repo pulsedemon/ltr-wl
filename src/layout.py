@@ -43,6 +43,9 @@ def compute_letter_positions(
         screen_x, screen_y, screen_w, screen_h
     )
 
+    if not text:
+        return [], set()
+
     slots: list[str | None] = [ch if ch != " " else None for ch in text.upper()]
 
     rows_needed = max(1, (len(slots) + max_cols - 1) // max_cols)

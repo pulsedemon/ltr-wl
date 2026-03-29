@@ -55,6 +55,8 @@ def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> tuple[float,
     """Build scene uniform tuple from base tuple + per-window offsets.
 
     Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
+    Note: rot_cos/rot_sin from base are discarded and recomputed
+    per-window using the window's speed and seed.
     Output order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin, flash)
     """
     t = base[0] * ws.speed
@@ -172,6 +174,11 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     """
     win = glfw.create_window(WIDTH, HEIGHT, "npy", None, share)
     if not win:
+        print(
+            f"_spawn_window: glfw.create_window failed for {ws.kind!r}"
+            f" at ({ws.x}, {ws.y})",
+            file=sys.stderr,
+        )
         return False
     glfw.set_window_pos(win, ws.x, ws.y)
     glfw.make_context_current(win)
@@ -183,7 +190,7 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
         ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
-    except Exception as exc:
+    except _mgl.Error as exc:
         print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
@@ -293,6 +300,7 @@ def run(
     fps_frame_count = 0
     fps_timer = start_time
 
+    spawn_fail_count = 0
     _t0 = _t_poll = _t_chaos = 0.0
 
     try:
@@ -322,9 +330,16 @@ def run(
                     ws.render_group = len(active) % NUM_RENDER_GROUPS
                     active.append(ws)
                     group_lists[ws.render_group].append(ws)
+                else:
+                    spawn_fail_count += 1
 
             # Elevate all windows after spawning completes
             if not on_top_set and not pending:
+                if spawn_fail_count > 0:
+                    print(
+                        f"Warning: {spawn_fail_count} window(s) failed to spawn",
+                        file=sys.stderr,
+                    )
                 if not active:
                     msg = "All window spawn attempts failed — check stderr for details"
                     raise RuntimeError(msg)

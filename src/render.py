@@ -87,8 +87,10 @@ class Renderer:
         self.ctx.clear(0.0, 0.0, 0.0)
         for name, value in uniforms.items():
             u = self._uniform_cache.get(name)
-            if u is not None:
-                u.value = value
+            if u is None:
+                msg = f"Unknown uniform {name!r}"
+                raise ValueError(msg)
+            u.value = value
         self.vao.render(moderngl.TRIANGLE_STRIP)
 
     def draw_fast(self, values: tuple[float, ...]) -> None:
