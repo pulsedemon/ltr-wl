@@ -14,6 +14,7 @@ from typing import Literal, NewType
 import glfw
 import moderngl as _mgl
 import numpy as np
+import numpy.typing as npt
 
 from . import audio, io_npy, layout, macos_always_on_top
 from .render import GlyphUniforms, Renderer, SceneUniforms
@@ -373,7 +374,7 @@ def _pick_noise_respawn_position(
 
 def run(
     text: str,
-    initial_state: np.ndarray[tuple[int], np.dtype[np.float32]] | None = None,
+    initial_state: npt.NDArray[np.float32] | None = None,
     *,
     profile: bool = False,
 ) -> None:

@@ -73,10 +73,10 @@ class Scene:
     def from_array(self, arr: npt.NDArray[np.float32]) -> None:
         """Restore state from a preset array (4 or 5 elements).
 
-        Validates finiteness. t, seed, and hue are accumulated from
-        loaded values on subsequent update() calls; chaos is fully
-        re-derived from t and chaos_clock each tick.
-        Only chaos_clock is clamped to [0.0, 1.0].
+        Validates finiteness. All values are loaded directly from the
+        preset array. chaos is overwritten on the next update() call
+        (re-derived from t and chaos_clock each tick).
+        chaos_clock is clamped to [0.0, 1.0].
         """
         if len(arr) < 4:
             msg = f"Expected preset array of length >= 4, got {len(arr)}"

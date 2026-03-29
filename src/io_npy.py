@@ -35,7 +35,7 @@ def load_preset(
             " extra values ignored",
             stacklevel=2,
         )
-    return arr
+    return arr[:5]
 
 
 def dump_framebuffer(

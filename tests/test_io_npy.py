@@ -60,7 +60,7 @@ class TestPresetRoundTrip:
         np.save(path, np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], dtype=np.float32))
         with pytest.warns(UserWarning, match="extra values ignored"):
             result = load_preset(path)
-        assert len(result) == 6
+        assert len(result) == 5
 
     def test_load_rejects_npz_file(self, tmp_path: Path):
         npz_path = tmp_path / "bad.npz"
