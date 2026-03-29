@@ -21,7 +21,7 @@ from .scene import Scene
 WIDTH = 128
 HEIGHT = 128
 FLASH_FRAMES = 8
-NUM_RENDER_GROUPS = 3
+NUM_RENDER_GROUPS = 4
 
 
 @dataclass
@@ -89,9 +89,49 @@ def _win_addr(win: object) -> int:
     return ctypes.cast(win, ctypes.c_void_p).value  # type: ignore[arg-type]
 
 
-def _spawn_window(ws: WindowState) -> bool:
-    """Create a GLFW window + renderer for the given WindowState."""
-    win = glfw.create_window(WIDTH, HEIGHT, "npy", None, None)
+def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
+    """Render a single window: context switch, draw, swap."""
+    assert ws.window is not None
+    assert ws.renderer is not None
+    glfw.make_context_current(ws.window)
+
+    # Glitch-out handling
+    if ws.glitch_frames_remaining > 0:
+        ws.glitch_frames_remaining -= 1
+        if ws.glitch_mode == "black":
+            ws.renderer.ctx.clear(0.0, 0.0, 0.0)
+        elif ws.glitch_mode == "static":
+            g = random.random() * 0.5
+            ws.renderer.ctx.clear(g, g, g)
+        # "freeze" = skip draw, keep last frame
+        glfw.swap_buffers(ws.window)
+        if ws.flash_remaining > 0:
+            ws.flash_remaining -= 1
+        return
+
+    if cc > 0.0 and random.random() < cc * 0.02:
+        ws.glitch_frames_remaining = random.randint(5, 15)
+        ws.glitch_mode = random.choice(["black", "static", "freeze"])
+
+    if ws.kind == "letter":
+        values = _make_glyph_values(base_tuple, ws)
+    else:
+        values = _make_scene_values(base_tuple, ws)
+    ws.renderer.draw_fast(values)
+    glfw.swap_buffers(ws.window)
+
+    if ws.flash_remaining > 0:
+        ws.flash_remaining -= 1
+
+
+def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
+    """Create a GLFW window + renderer for the given WindowState.
+
+    If *share* is provided, the new window shares the GL context's object
+    namespace (programs, buffers) with the share window, making context
+    switches between them cheaper.
+    """
+    win = glfw.create_window(WIDTH, HEIGHT, "npy", None, share)
     if not win:
         return False
     glfw.set_window_pos(win, ws.x, ws.y)
@@ -188,6 +228,8 @@ def run(
     pending: deque[WindowState] = deque(pending_list)
 
     active: list[WindowState] = []
+    group_lists: list[list[WindowState]] = [[] for _ in range(NUM_RENDER_GROUPS)]
+    share_window: object | None = None  # first window; others share its GL context
 
     scene = Scene()
     if initial_state is not None:
@@ -253,15 +295,18 @@ def run(
             if profile:
                 _t_poll = _time.perf_counter()
 
-            # Spawn pending windows
+            # Spawn pending windows (share GL context with the first window)
             while pending and pending[0].spawn_time <= elapsed:
                 ws = pending.popleft()
-                if _spawn_window(ws):
+                if _spawn_window(ws, share=share_window):
+                    if share_window is None:
+                        share_window = ws.window
                     glfw.set_key_callback(ws.window, on_key)
                     glfw.set_mouse_button_callback(ws.window, on_mouse_button)
                     win_to_state[_win_addr(ws.window)] = ws
                     ws.render_group = len(active) % NUM_RENDER_GROUPS
                     active.append(ws)
+                    group_lists[ws.render_group].append(ws)
 
             # Elevate all windows after spawning completes
             if not on_top_set and not pending:
@@ -278,65 +323,63 @@ def run(
             cc = float(scene.chaos_clock)
             t_now = float(scene.t)
 
-            # --- Chaos behaviors ---
+            # --- Chaos behaviors (skip entirely when chaos hasn't started) ---
             respawn_list: list[int] = []
-            for idx, ws in enumerate(active):
-                if not ws.window or not ws.renderer:
-                    continue
+            if cc > 0.0:
+                for idx, ws in enumerate(active):
+                    if not ws.window or not ws.renderer:
+                        continue
 
-                # Window drift (skip when amplitude < 1 pixel)
-                amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
-                if amp >= 1.0:
-                    dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
-                    dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
-                    glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
+                    # Window drift (skip when amplitude < 1 pixel)
+                    amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
+                    if amp >= 1.0:
+                        dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
+                        dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
+                        glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
 
-                # Message mutation (letter windows only)
-                if ws.kind == "letter":
-                    if ws.mutate_frames_remaining > 0:
-                        ws.mutate_frames_remaining -= 1
-                        if ws.mutate_frames_remaining == 0:
-                            ws.char = ws.original_char
-                    elif cc > 0.0 and random.random() < cc * 0.01:
-                        ws.char = chr(random.randint(33, 90))
-                        ws.mutate_frames_remaining = random.randint(15, 30)
+                    # Message mutation (letter windows only)
+                    if ws.kind == "letter":
+                        if ws.mutate_frames_remaining > 0:
+                            ws.mutate_frames_remaining -= 1
+                            if ws.mutate_frames_remaining == 0:
+                                ws.char = ws.original_char
+                        elif random.random() < cc * 0.01:
+                            ws.char = chr(random.randint(33, 90))
+                            ws.mutate_frames_remaining = random.randint(15, 30)
 
-                # Noise respawning
-                if ws.kind == "noise" and cc > 0.0 and random.random() < cc * 0.005:
-                    respawn_list.append(idx)
+                    # Noise respawning
+                    if ws.kind == "noise" and random.random() < cc * 0.005:
+                        respawn_list.append(idx)
 
             # Process at most 1 noise respawn per frame to avoid stalls
+            # Reuse the existing window/renderer — just mutate parameters
             if respawn_list:
                 idx = respawn_list[0]
                 ws = active[idx]
-                if ws.window and ws.renderer:
-                    win_to_state.pop(_win_addr(ws.window), None)
-                    glfw.make_context_current(ws.window)
-                    ws.renderer.release()
-                    glfw.destroy_window(ws.window)
-                ws.window = None
-                ws.renderer = None
-                new_ws = WindowState(
-                    kind="noise",
-                    x=random.randint(sx, sx + sw - WIDTH),
-                    y=random.randint(sy, sy + sh - HEIGHT),
-                    char="",
-                    original_char="",
-                    seed=random.uniform(0.0, 100.0),
-                    hue_offset=random.uniform(0.0, 2.0 * math.pi),
-                    speed=random.uniform(0.5, 2.0),
-                    spawn_time=0.0,
-                    col=ws.col,
-                    row=ws.row,
-                    drift_phase_x=random.uniform(0.0, 2.0 * math.pi),
-                    drift_phase_y=random.uniform(0.0, 2.0 * math.pi),
-                )
-                if _spawn_window(new_ws):
-                    glfw.set_key_callback(new_ws.window, on_key)
-                    glfw.set_mouse_button_callback(new_ws.window, on_mouse_button)
-                    win_to_state[_win_addr(new_ws.window)] = new_ws
-                new_ws.render_group = idx % NUM_RENDER_GROUPS
-                active[idx] = new_ws
+                ws.seed = random.uniform(0.0, 100.0)
+                ws.hue_offset = random.uniform(0.0, 2.0 * math.pi)
+                ws.speed = random.uniform(0.5, 2.0)
+                # Grid-aligned position with jitter (matches initial layout)
+                tile = layout.WIDTH + layout.GAP
+                n_cols = max(1, sw // tile)
+                n_rows = max(1, sh // tile)
+                grid_w = n_cols * tile - layout.GAP
+                grid_h = n_rows * tile - layout.GAP
+                origin_x = sx + (sw - grid_w) // 2
+                origin_y = sy + (sh - grid_h) // 2
+                col = random.randint(0, n_cols - 1)
+                row = random.randint(0, n_rows - 1)
+                jit = layout.JITTER
+                ws.x = origin_x + col * tile + random.randint(-jit, jit)
+                ws.y = origin_y + row * tile + random.randint(-jit, jit)
+                ws.col = col
+                ws.row = row
+                ws.drift_phase_x = random.uniform(0.0, 2.0 * math.pi)
+                ws.drift_phase_y = random.uniform(0.0, 2.0 * math.pi)
+                ws.glitch_frames_remaining = 0
+                ws.glitch_mode = ""
+                if ws.window:
+                    glfw.set_window_pos(ws.window, ws.x, ws.y)
 
             if profile:
                 _t_chaos = _time.perf_counter()
@@ -344,42 +387,20 @@ def run(
             # --- Render ---
             base_tuple = scene.get_uniforms_tuple()
             current_group = frame_number % NUM_RENDER_GROUPS
-            for ws in active:
+
+            # Iterate only the current render group + any flashing windows
+            for ws in group_lists[current_group]:
                 if not ws.window or not ws.renderer:
                     continue
+                _render_window(ws, base_tuple, cc)
 
-                # Round-robin render groups: each window renders every Nth frame
-                # Flash always renders immediately for click feedback
-                if ws.flash_remaining == 0 and ws.render_group != current_group:
+            # Render flashing windows from other groups (click feedback)
+            for g in range(NUM_RENDER_GROUPS):
+                if g == current_group:
                     continue
-
-                glfw.make_context_current(ws.window)
-
-                # Glitch-out handling
-                if ws.glitch_frames_remaining > 0:
-                    ws.glitch_frames_remaining -= 1
-                    if ws.glitch_mode == "black":
-                        ws.renderer.ctx.clear(0.0, 0.0, 0.0)
-                    elif ws.glitch_mode == "static":
-                        g = random.random() * 0.5
-                        ws.renderer.ctx.clear(g, g, g)
-                    # "freeze" = skip draw, keep last frame
-                    glfw.swap_buffers(ws.window)
-                    continue
-
-                if cc > 0.0 and random.random() < cc * 0.02:
-                    ws.glitch_frames_remaining = random.randint(5, 15)
-                    ws.glitch_mode = random.choice(["black", "static", "freeze"])
-
-                if ws.kind == "letter":
-                    values = _make_glyph_values(base_tuple, ws)
-                else:
-                    values = _make_scene_values(base_tuple, ws)
-                ws.renderer.draw_fast(values)
-                glfw.swap_buffers(ws.window)
-
-                if ws.flash_remaining > 0:
-                    ws.flash_remaining -= 1
+                for ws in group_lists[g]:
+                    if ws.flash_remaining > 0 and ws.window and ws.renderer:
+                        _render_window(ws, base_tuple, cc)
 
             # --- FPS / profile ---
             frame_number += 1

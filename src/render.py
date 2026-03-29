@@ -31,6 +31,9 @@ GLYPH_UNIFORM_ORDER: tuple[str, ...] = (
     "u_flash",
 )
 
+# Pre-computed fullscreen quad vertices (avoids per-Renderer NumPy allocation)
+_QUAD_VERTICES: bytes = np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4").tobytes()
+
 
 def _load_shader(name: str) -> str:
     """Load shader source, caching to avoid redundant disk reads."""
@@ -58,8 +61,7 @@ class Renderer:
         )
 
         # Fullscreen quad as triangle strip: (-1,-1), (1,-1), (-1,1), (1,1)
-        vertices = np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4")
-        vbo = self.ctx.buffer(vertices.tobytes())
+        vbo = self.ctx.buffer(_QUAD_VERTICES)
         self.vao = self.ctx.vertex_array(self.prog, [(vbo, "2f", "in_pos")])
 
         # Cache uniform objects to avoid repeated program lookups

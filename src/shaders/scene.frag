@@ -109,13 +109,13 @@ float map(vec3 p) {
 }
 
 vec3 calcNormal(vec3 p) {
-    const vec2 e = vec2(0.01, -0.01);
-    return normalize(
-        e.xyy * map(p + e.xyy) +
-        e.yyx * map(p + e.yyx) +
-        e.yxy * map(p + e.yxy) +
-        e.xxx * map(p + e.xxx)
-    );
+    // Forward differences: 3 map() calls (hit point d ≈ 0 by definition)
+    const float e = 0.01;
+    return normalize(vec3(
+        map(p + vec3(e, 0, 0)),
+        map(p + vec3(0, e, 0)),
+        map(p + vec3(0, 0, e))
+    ));
 }
 
 // --- Setup shared camera from screen UV ---
@@ -144,19 +144,21 @@ Camera setupCamera() {
 
 // --- Convert screen UV to clip-space UV with band displacement ---
 
-vec2 screenToClip(vec2 screen_uv) {
+// Base transform without band displacement (for CA offsets)
+vec2 screenToClipBase(vec2 screen_uv) {
     vec2 uv = (screen_uv * 2.0 - 1.0);
     uv.x *= u_resolution.x / u_resolution.y;
+    return uv;
+}
 
-    // Horizontal band displacement (TV glitch bands)
+// Compute band shift once at center UV, apply to all CA channels
+float computeBandShift(vec2 clip_uv) {
     float band_height = 0.1 + 0.05 * sin(u_time * 0.3 + u_seed);
-    float band_id = floor(uv.y / band_height);
+    float band_id = floor(clip_uv.y / band_height);
     float band_active = step(0.7 - u_chaos_clock * 0.5,
                              hash(vec3(band_id, floor(u_time * 4.0), u_seed)));
-    float band_shift = (hash(vec3(band_id, floor(u_time * 8.0), u_seed * 2.0)) - 0.5)
-                       * 0.15 * u_chaos_clock * band_active;
-    uv.x += band_shift;
-    return uv;
+    return (hash(vec3(band_id, floor(u_time * 8.0), u_seed * 2.0)) - 0.5)
+           * 0.15 * u_chaos_clock * band_active;
 }
 
 // --- March a ray, return (hit_distance, hit_flag) ---
@@ -198,8 +200,9 @@ Geometry computeGeometry(Camera cam, vec2 uv, float t_hit) {
     vec3 light = normalize(vec3(sin(u_time), 1.0, cos(u_time * 0.7)));
     g.diff = max(dot(g.n, light), 0.0);
     g.spec = pow(max(dot(reflect(-light, g.n), -g.rd), 0.0), 16.0);
-    g.ao = 0.5 + 0.5 * fbm(g.p * 4.0 + u_seed, 2);
-    g.hue_noise = fbm(g.p * 3.0, 2) * 0.5;
+    float shared_noise = noise(g.p * 3.5 + vec3(u_seed, 0.0, 0.0));
+    g.ao = 0.5 + 0.5 * shared_noise;
+    g.hue_noise = shared_noise * 0.5;
 
     return g;
 }
@@ -233,7 +236,7 @@ vec3 applyHitColor(Geometry g, vec2 uv, vec2 screen_uv, float t_hit) {
 // --- Background shading (miss path) ---
 
 vec3 shadeBackground(vec2 uv, vec2 screen_uv) {
-    float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 2);
+    float bg_noise = fbm(vec3(uv * 3.0, u_time * 0.2 + u_seed), 1);
 
     // Concentric corruption rings
     float dist = length(uv);
@@ -261,15 +264,22 @@ vec3 shadeBackground(vec2 uv, vec2 screen_uv) {
 void main() {
     Camera cam = setupCamera();
 
-    // March once at center UV
-    vec2 uv_center = screenToClip(v_uv);
+    // Compute band shift once, reuse for all CA channels
+    vec2 uv_base = screenToClipBase(v_uv);
+    float band_shift = computeBandShift(uv_base);
+    vec2 uv_center = uv_base + vec2(band_shift, 0.0);
+
     vec2 march_result = marchRay(cam, uv_center);
     float t_hit = march_result.x;
     bool hit = march_result.y > 0.5;
 
-    // Chromatic aberration (escalates with chaos) — geometry once, color 3x
+    // Chromatic aberration (escalates with chaos) ��� geometry once, color 3x
     float ca = 0.005 * (1.0 + u_chaos_clock * 6.0);
     vec2 ca_dir = vec2(cos(u_time * 2.1 + u_seed), sin(u_time * 1.7)) * ca;
+
+    // Precompute CA-offset UVs (reuse band_shift instead of recomputing)
+    float aspect = u_resolution.x / u_resolution.y;
+    vec2 ca_clip = vec2(ca_dir.x * 2.0 * aspect, ca_dir.y * 2.0);
 
     vec3 col;
     if (hit) {
@@ -280,17 +290,17 @@ void main() {
         if (ca < 0.008) {
             col = applyHitColor(geom, uv_center, v_uv, t_hit);
         } else {
-            col.r = applyHitColor(geom, screenToClip(v_uv + ca_dir), v_uv + ca_dir, t_hit).r;
+            col.r = applyHitColor(geom, uv_center + ca_clip, v_uv + ca_dir, t_hit).r;
             col.g = applyHitColor(geom, uv_center, v_uv, t_hit).g;
-            col.b = applyHitColor(geom, screenToClip(v_uv - ca_dir), v_uv - ca_dir, t_hit).b;
+            col.b = applyHitColor(geom, uv_center - ca_clip, v_uv - ca_dir, t_hit).b;
         }
     } else {
         if (ca < 0.008) {
             col = shadeBackground(uv_center, v_uv);
         } else {
-            col.r = shadeBackground(screenToClip(v_uv + ca_dir), v_uv + ca_dir).r;
+            col.r = shadeBackground(uv_center + ca_clip, v_uv + ca_dir).r;
             col.g = shadeBackground(uv_center, v_uv).g;
-            col.b = shadeBackground(screenToClip(v_uv - ca_dir), v_uv - ca_dir).b;
+            col.b = shadeBackground(uv_center - ca_clip, v_uv - ca_dir).b;
         }
     }
 
