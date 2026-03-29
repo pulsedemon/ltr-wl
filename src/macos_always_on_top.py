@@ -45,7 +45,10 @@ def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
         )
 
         windows = objc.objc_msgSend(ns_app, objc.sel_registerName(b"windows"))
-        count = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+        # -[NSArray count] returns NSUInteger, not a pointer — use a
+        # dedicated CFUNCTYPE so 0 comes back as ``0`` instead of ``None``.
+        _count_type = ctypes.CFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p)
+        count = _count_type(objc.objc_msgSend)(windows, objc.sel_registerName(b"count"))
 
         if not isinstance(count, int) or count < 0 or count > 10000:
             print(

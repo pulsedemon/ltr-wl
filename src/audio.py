@@ -54,10 +54,10 @@ def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     global _sd_import_warned
     try:
         import sounddevice as sd  # type: ignore[import-untyped]
-    except ImportError:
+    except (ImportError, OSError):
         if not _sd_import_warned:
             print(
-                "play_tone: sounddevice not installed, audio disabled",
+                "play_tone: sounddevice not available, audio disabled",
                 file=sys.stderr,
             )
             _sd_import_warned = True

@@ -118,11 +118,11 @@ class TestPlayToneImportError:
             with patch.dict(sys.modules, {"sounddevice": None}):
                 play_tone(0, 0, 1)
                 captured = capsys.readouterr()  # type: ignore[reportUnknownMemberType]
-                assert "sounddevice not installed" in captured.err  # type: ignore[reportUnknownMemberType]
+                assert "sounddevice not available" in captured.err  # type: ignore[reportUnknownMemberType]
 
                 # Second call should NOT warn again
                 play_tone(0, 0, 1)
                 captured2 = capsys.readouterr()  # type: ignore[reportUnknownMemberType]
-                assert "sounddevice not installed" not in captured2.err  # type: ignore[reportUnknownMemberType]
+                assert "sounddevice not available" not in captured2.err  # type: ignore[reportUnknownMemberType]
         finally:
             audio_mod._sd_import_warned = orig_warned  # type: ignore[reportPrivateUsage]
