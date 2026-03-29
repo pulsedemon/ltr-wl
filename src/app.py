@@ -367,7 +367,10 @@ def run(
         if ws is None:
             return
         ws.flash_remaining = FLASH_FRAMES
-        audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
+        try:
+            audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
+        except Exception as exc:
+            print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
 
     # --- main loop ---
     start_time = glfw.get_time()
@@ -446,29 +449,37 @@ def run(
                     if not ws.window or not ws.renderer:
                         continue
 
-                    # Window drift (skip when amplitude < 1 pixel)
-                    amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
-                    if amp >= 1.0:
-                        dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
-                        dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
-                        glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
+                    try:
+                        # Window drift (skip when amplitude < 1 pixel)
+                        amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
+                        if amp >= 1.0:
+                            dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
+                            dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
+                            glfw.set_window_pos(
+                                ws.window, ws.x + int(dx), ws.y + int(dy)
+                            )
 
-                    # Message mutation trigger (countdown is in _render_window)
-                    if (
-                        ws.kind == "letter"
-                        and ws.mutate_frames_remaining == 0
-                        and random.random() < cc * 0.01
-                    ):
-                        ws.char = chr(random.randint(33, 90))
-                        ws.mutate_frames_remaining = random.randint(15, 30)
+                        # Message mutation trigger (countdown is in _render_window)
+                        if (
+                            ws.kind == "letter"
+                            and ws.mutate_frames_remaining == 0
+                            and random.random() < cc * 0.01
+                        ):
+                            ws.char = chr(random.randint(33, 90))
+                            ws.mutate_frames_remaining = random.randint(15, 30)
 
-                    # Noise respawning (at most 1 per frame to avoid stalls)
-                    if (
-                        respawn_idx is None
-                        and ws.kind == "noise"
-                        and random.random() < cc * 0.005
-                    ):
-                        respawn_idx = idx
+                        # Noise respawning (at most 1 per frame to avoid stalls)
+                        if (
+                            respawn_idx is None
+                            and ws.kind == "noise"
+                            and random.random() < cc * 0.005
+                        ):
+                            respawn_idx = idx
+                    except OSError as exc:
+                        print(
+                            f"Chaos error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                            file=sys.stderr,
+                        )
 
             # Reuse the existing window/renderer — just mutate parameters
             if respawn_idx is not None:
@@ -483,7 +494,13 @@ def run(
                 ws.glitch_frames_remaining = 0
                 ws.glitch_mode = None
                 if ws.window:
-                    glfw.set_window_pos(ws.window, ws.x, ws.y)
+                    try:
+                        glfw.set_window_pos(ws.window, ws.x, ws.y)
+                    except OSError as exc:
+                        print(
+                            f"Respawn position error ({ws.col},{ws.row}): {exc}",
+                            file=sys.stderr,
+                        )
 
             if profile:
                 _t_chaos = _time.perf_counter()
