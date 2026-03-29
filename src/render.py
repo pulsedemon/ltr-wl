@@ -120,4 +120,5 @@ class Renderer:
             try:
                 resource.release()
             except (moderngl.Error, OSError) as exc:
-                print(f"Renderer.release: {exc}", file=sys.stderr)
+                name = type(resource).__name__
+                print(f"Renderer.release({name}): {exc}", file=sys.stderr)

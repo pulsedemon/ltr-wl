@@ -40,6 +40,11 @@ class GlitchState:
             msg = f"frames_remaining must be positive, got {self.frames_remaining}"
             raise ValueError(msg)
 
+    def tick(self) -> bool:
+        """Decrement counter; return True while glitch is still active."""
+        self.frames_remaining -= 1
+        return self.frames_remaining > 0
+
 
 @dataclass(frozen=True)
 class WindowHandle:
@@ -73,6 +78,24 @@ class WindowState:
     handle: WindowHandle | None = None
     win_addr: int = 0
     dead: bool = False
+
+    def respawn(
+        self,
+        seed: float,
+        hue_offset: float,
+        speed: float,
+        position: tuple[int, int, int, int],
+        drift_phase_x: float,
+        drift_phase_y: float,
+    ) -> None:
+        """Reset visual parameters for a noise window respawn."""
+        self.seed = seed
+        self.hue_offset = hue_offset
+        self.speed = speed
+        self.x, self.y, self.col, self.row = position
+        self.drift_phase_x = drift_phase_x
+        self.drift_phase_y = drift_phase_y
+        self.glitch = None
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
@@ -162,7 +185,7 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
 
     # Glitch-out handling
     if ws.glitch is not None:
-        ws.glitch.frames_remaining -= 1
+        still_active = ws.glitch.tick()
         if ws.glitch.mode == "black":
             h.renderer.ctx.clear(0.0, 0.0, 0.0)
             glfw.swap_buffers(h.window)
@@ -171,7 +194,7 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
             h.renderer.ctx.clear(g, g, g)
             glfw.swap_buffers(h.window)
         # "freeze" = skip draw and swap, keeping the last displayed frame
-        if ws.glitch.frames_remaining <= 0:
+        if not still_active:
             ws.glitch = None
         if ws.flash_remaining > 0:
             ws.flash_remaining -= 1
@@ -261,8 +284,9 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
         _mgl._store.default_context = None  # type: ignore[attr-defined]
     except AttributeError:
         print(
-            "_spawn_window: ModernGL internal API (_store.default_context) "
-            "not found — cannot isolate GL context",
+            f"_spawn_window: ModernGL {_mgl.__version__} internal API "
+            "(_store.default_context) not found — cannot isolate GL context; "
+            "consider pinning moderngl<6",
             file=sys.stderr,
         )
         glfw.destroy_window(win)
@@ -272,7 +296,11 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     try:
         renderer = Renderer(WIDTH, HEIGHT, frag=frag)
     except (_mgl.Error, OSError, ValueError) as exc:
-        print(f"_spawn_window: {exc}", file=sys.stderr)
+        print(
+            f"_spawn_window: shader {frag!r} for {ws.kind!r} "
+            f"at col={ws.col},row={ws.row}: {exc}",
+            file=sys.stderr,
+        )
         glfw.destroy_window(win)
         return False
     ws.handle = WindowHandle(window=win, renderer=renderer)
@@ -355,12 +383,16 @@ def run(
         msg = "No primary monitor detected — cannot determine screen layout"
         raise RuntimeError(msg)
     sx, sy, sw, sh = glfw.get_monitor_workarea(monitor)
+    if sw <= 0 or sh <= 0:
+        glfw.terminate()
+        msg = f"Monitor work area has zero size ({sw}x{sh}) — cannot create grid"
+        raise RuntimeError(msg)
 
     # --- Compute layout ---
-    letter_positions, occupied_cells = layout.compute_letter_positions(
+    letter_positions, letter_cells = layout.compute_letter_positions(
         text, sx, sy, sw, sh
     )
-    noise_positions = layout.compute_noise_positions(occupied_cells, sx, sy, sw, sh)
+    noise_positions = layout.compute_noise_positions(letter_cells, sx, sy, sw, sh)
     noise_times, letter_times = layout.assign_spawn_times(
         len(noise_positions), len(letter_positions)
     )
@@ -383,7 +415,7 @@ def run(
 
     active: list[WindowState] = []
     group_lists: list[list[WindowState]] = [[] for _ in range(NUM_RENDER_GROUPS)]
-    share_window: GlfwWindow | None = None  # first window; others share its GL context
+    share_window: GlfwWindow | None = None  # GL namespace donor for context sharing
 
     scene = Scene()
     if initial_state is not None:
@@ -393,8 +425,9 @@ def run(
     if not hasattr(_mgl, "_store") or not hasattr(_mgl._store, "default_context"):  # type: ignore[attr-defined]
         glfw.terminate()
         msg = (
-            "ModernGL internal API (_store.default_context) not found — "
-            "this version of ModernGL is incompatible"
+            f"ModernGL {_mgl.__version__} internal API "  # type: ignore[attr-defined]
+            "(_store.default_context) not found — "
+            "this version is incompatible; consider pinning moderngl<6"
         )
         raise RuntimeError(msg)
 
@@ -437,7 +470,7 @@ def run(
         ws.flash_remaining = FLASH_FRAMES
         try:
             audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
-        except (OSError, ImportError) as exc:
+        except OSError as exc:
             print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
 
     # --- main loop ---
@@ -493,8 +526,10 @@ def run(
                 if not active:
                     msg = "All window spawn attempts failed — check stderr for details"
                     raise RuntimeError(msg)
-                if active[0].handle and not macos_always_on_top.ensure_on_top(
-                    active[0].handle.window
+                if (
+                    sys.platform == "darwin"
+                    and active[0].handle
+                    and not macos_always_on_top.ensure_on_top(active[0].handle.window)
                 ):
                     print(
                         "Warning: could not elevate windows to floating level",
@@ -553,23 +588,23 @@ def run(
 
             # Reuse the existing window/renderer — just mutate parameters
             if respawn_idx is not None:
-                idx = respawn_idx
-                ws = active[idx]
-                ws.seed = random.uniform(0.0, 100.0)
-                ws.hue_offset = random.uniform(0.0, math.tau)
-                ws.speed = random.uniform(0.5, 2.0)
-                ws.x, ws.y, ws.col, ws.row = _pick_noise_respawn_position(
-                    active,
-                    occupied_cells,
-                    sx,
-                    sy,
-                    sw,
-                    sh,
-                    window=ws,
+                ws = active[respawn_idx]
+                ws.respawn(
+                    seed=random.uniform(0.0, 100.0),
+                    hue_offset=random.uniform(0.0, math.tau),
+                    speed=random.uniform(0.5, 2.0),
+                    position=_pick_noise_respawn_position(
+                        active,
+                        letter_cells,
+                        sx,
+                        sy,
+                        sw,
+                        sh,
+                        window=ws,
+                    ),
+                    drift_phase_x=random.uniform(0.0, math.tau),
+                    drift_phase_y=random.uniform(0.0, math.tau),
                 )
-                ws.drift_phase_x = random.uniform(0.0, math.tau)
-                ws.drift_phase_y = random.uniform(0.0, math.tau)
-                ws.glitch = None
                 if ws.handle:
                     try:
                         glfw.set_window_pos(ws.handle.window, ws.x, ws.y)

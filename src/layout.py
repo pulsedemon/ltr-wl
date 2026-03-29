@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import sys
 from typing import NamedTuple
 
 
@@ -167,6 +168,10 @@ def random_grid_position(
         if available:
             col, row = random.choice(available)
         else:
+            print(
+                "random_grid_position: all cells occupied, placing at random",
+                file=sys.stderr,
+            )
             col = random.randint(0, cols - 1)
             row = random.randint(0, rows - 1)
     else:

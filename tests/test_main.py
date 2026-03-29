@@ -68,3 +68,18 @@ def test_main_exits_on_preset_load_failure(
 
     assert exc_info.value.code == 2
     run_mock.assert_not_called()
+
+
+def test_main_without_preset_passes_none(
+    monkeypatch,  # type: ignore[reportUnknownParameterType]
+):
+    monkeypatch.setattr(sys, "argv", ["npy", "HELLO"])
+    sys.modules.pop("src.__main__", None)
+
+    main_mod = importlib.import_module("src.__main__")
+    run = MagicMock()
+    monkeypatch.setattr(main_mod, "run", run)
+
+    main_mod.main()
+
+    run.assert_called_once_with("HELLO", None, profile=False)

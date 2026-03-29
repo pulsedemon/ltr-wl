@@ -223,6 +223,16 @@ class TestSceneSerialization:
         with pytest.raises(ValueError, match="non-finite"):
             scene.from_array(arr)
 
+    def test_from_array_ignores_extra_elements(self):
+        scene = Scene()
+        arr = np.array([1.0, 2.0, 0.5, 1.0, 0.8, 99.0], dtype=np.float32)
+        scene.from_array(arr)
+        assert scene.t == pytest.approx(1.0)
+        assert scene.seed == pytest.approx(2.0)
+        assert scene.chaos == pytest.approx(0.5)
+        assert scene.hue == pytest.approx(1.0)
+        assert scene.chaos_clock == pytest.approx(0.8)
+
 
 class TestSceneEdgeCases:
     def test_negative_dt_clamps_chaos_clock(self):

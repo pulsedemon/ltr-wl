@@ -20,6 +20,7 @@ from src.layout import (
 
 class TestComputeLetterPositions:
     def test_single_char(self):
+        random.seed(42)
         positions, occupied = compute_letter_positions(
             "A", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -37,6 +38,7 @@ class TestComputeLetterPositions:
         assert (col, row) in occupied
 
     def test_spaces_are_skipped_in_output(self):
+        random.seed(42)
         positions, _occupied = compute_letter_positions(
             "A B", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -44,12 +46,14 @@ class TestComputeLetterPositions:
         assert chars == ["A", "B"]
 
     def test_spaces_create_gaps_in_positions(self):
+        random.seed(42)
         positions, _occupied = compute_letter_positions(
             "A B", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
         assert positions[1][1] > positions[0][1]
 
     def test_wraps_to_multiple_rows(self):
+        random.seed(42)
         positions, _occupied = compute_letter_positions(
             "ABCD", screen_x=0, screen_y=0, screen_w=400, screen_h=800
         )
@@ -57,6 +61,7 @@ class TestComputeLetterPositions:
         assert positions[0].row < positions[2].row
 
     def test_respects_screen_offset(self):
+        random.seed(42)
         positions, _occupied = compute_letter_positions(
             "A", screen_x=100, screen_y=50, screen_w=1920, screen_h=1080
         )
@@ -65,6 +70,7 @@ class TestComputeLetterPositions:
         assert y >= 50
 
     def test_occupied_cells_match_positions(self):
+        random.seed(42)
         positions, occupied = compute_letter_positions(
             "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -74,6 +80,7 @@ class TestComputeLetterPositions:
             assert (col, row) in occupied
 
     def test_occupied_cells_are_screen_grid_coordinates(self):
+        random.seed(42)
         positions, occupied = compute_letter_positions(
             "A", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -101,6 +108,7 @@ class TestComputeLetterPositions:
 
 class TestComputeNoisePositions:
     def test_fills_remaining_grid_cells(self):
+        random.seed(42)
         _positions, occupied = compute_letter_positions(
             "AB", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -112,6 +120,7 @@ class TestComputeNoisePositions:
 
     def test_noise_excludes_letter_positions(self):
         """Noise windows must not overlap letter screen-grid cells."""
+        random.seed(42)
         positions, occupied = compute_letter_positions(
             "HI", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -123,6 +132,7 @@ class TestComputeNoisePositions:
         assert letter_cells & noise_cells == set()
 
     def test_no_letters_fills_entire_grid(self):
+        random.seed(42)
         noise = compute_noise_positions(
             set(), screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
         )
@@ -130,6 +140,7 @@ class TestComputeNoisePositions:
         assert len(noise) == total_cells
 
     def test_positions_near_screen_bounds(self):
+        random.seed(42)
         noise = compute_noise_positions(
             set(), screen_x=100, screen_y=50, screen_w=800, screen_h=600
         )
@@ -158,11 +169,13 @@ class TestAssignSpawnTimes:
         assert len(letter_times) == 5
 
     def test_noise_spans_0_to_5(self):
+        random.seed(42)
         noise_times, _ = assign_spawn_times(noise_count=50, letter_count=5)
         assert min(noise_times) >= 0.0
         assert max(noise_times) <= 5.0
 
     def test_noise_times_sorted(self):
+        random.seed(42)
         noise_times, _ = assign_spawn_times(noise_count=50, letter_count=5)
         assert noise_times == sorted(noise_times)
 
@@ -193,6 +206,7 @@ class TestAssignSpawnTimes:
 
 class TestRandomGridPosition:
     def test_returns_within_screen(self):
+        random.seed(42)
         for _ in range(50):
             x, y, col, row = random_grid_position(0, 0, 1920, 1080)
             assert x >= -JITTER
@@ -203,12 +217,14 @@ class TestRandomGridPosition:
             assert row < 1080 // TILE
 
     def test_respects_screen_offset(self):
+        random.seed(42)
         for _ in range(50):
             x, y, _col, _row = random_grid_position(100, 50, 800, 600)
             assert x >= 100 - JITTER
             assert y >= 50 - JITTER
 
     def test_avoids_occupied_cells(self):
+        random.seed(42)
         occupied = {(0, 0), (1, 0), (0, 1)}
         for _ in range(100):
             _, _, col, row = random_grid_position(
@@ -217,6 +233,7 @@ class TestRandomGridPosition:
             assert (col, row) not in occupied
 
     def test_falls_back_when_all_occupied(self):
+        random.seed(42)
         # With a tiny screen (1 cell), all cells are occupied
         cols, rows = 1, 1
         occupied = {(c, r) for c in range(cols) for r in range(rows)}
@@ -226,6 +243,7 @@ class TestRandomGridPosition:
 
     def test_empty_set_treated_as_no_occupied(self):
         """Empty set is falsy, same as None — all cells are available."""
+        random.seed(42)
         for _ in range(50):
             _x, _y, col, row = random_grid_position(
                 0, 0, 1920, 1080, occupied_cells=set()
@@ -249,6 +267,7 @@ class TestRandomGridPosition:
 
 class TestLongTextOverflow:
     def test_long_text_is_capped_to_visible_grid(self):
+        random.seed(42)
         text = "A" * 100
         positions, _occupied = compute_letter_positions(
             text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
@@ -259,6 +278,7 @@ class TestLongTextOverflow:
         assert len(rows_used) > 1
 
     def test_long_text_positions_stay_in_bounds(self):
+        random.seed(42)
         text = "ABCDEFGHIJ" * 20  # 200 chars on a small screen
         positions, occupied = compute_letter_positions(
             text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
