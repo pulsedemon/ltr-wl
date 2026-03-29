@@ -278,6 +278,20 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     return True
 
 
+def _refresh_share_window(
+    active: list[WindowState],
+    share_window: GlfwWindow | None,
+) -> GlfwWindow | None:
+    """Return a valid share window, or None if no live windows remain."""
+    for ws in active:
+        if ws.handle is not None and ws.handle.window == share_window:
+            return share_window
+    for ws in active:
+        if ws.handle is not None:
+            return ws.handle.window
+    return None
+
+
 def run(
     text: str,
     initial_state: np.ndarray[tuple[int], np.dtype[np.float32]] | None = None,
@@ -540,6 +554,7 @@ def run(
                         del win_to_state[ws.win_addr]
                 active = [ws for ws in active if not ws.dead]
                 group_lists = [[ws for ws in gl if not ws.dead] for gl in group_lists]
+                share_window = _refresh_share_window(active, share_window)
 
             # --- FPS / profile ---
             frame_number += 1

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 from src.layout import (
     GAP,
     HEIGHT,
@@ -221,6 +223,19 @@ class TestRandomGridPosition:
         # Should still return a position without raising
         result = random_grid_position(0, 0, TILE, TILE, occupied_cells=occupied)
         assert len(result) == 4
+
+    def test_never_returns_occupied_cell_when_free_cells_exist(self):
+        cols, rows = grid_dimensions(1920, 1080)
+        free_cell = (cols - 1, rows - 1)
+        occupied = {
+            (c, r) for c in range(cols) for r in range(rows) if (c, r) != free_cell
+        }
+        random.seed(12345)
+        for _ in range(300):
+            _x, _y, col, row = random_grid_position(
+                0, 0, 1920, 1080, occupied_cells=occupied
+            )
+            assert (col, row) == free_cell
 
 
 class TestLongTextOverflow:

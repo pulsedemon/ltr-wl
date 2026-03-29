@@ -150,20 +150,27 @@ def random_grid_position(
 ) -> NoisePosition:
     """Return (x, y, col, row) for a random grid cell with jitter.
 
-    If *occupied_cells* is provided, avoids those cells (retries up to
-    cols*rows times). Falls back to any cell if all are occupied.
+    If *occupied_cells* is provided, avoids those cells when any free
+    cell exists. Falls back to any cell if all are occupied.
     """
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
-    max_attempts = cols * rows if occupied_cells else 1
-    col = 0
-    row = 0
-    for _ in range(max_attempts):
+    if occupied_cells:
+        available = [
+            (col, row)
+            for row in range(rows)
+            for col in range(cols)
+            if (col, row) not in occupied_cells
+        ]
+        if available:
+            col, row = random.choice(available)
+        else:
+            col = random.randint(0, cols - 1)
+            row = random.randint(0, rows - 1)
+    else:
         col = random.randint(0, cols - 1)
         row = random.randint(0, rows - 1)
-        if not occupied_cells or (col, row) not in occupied_cells:
-            break
     x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
     y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
     return NoisePosition(x, y, col, row)
