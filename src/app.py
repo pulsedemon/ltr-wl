@@ -89,6 +89,17 @@ class WindowState:
             msg = f"noise window must have empty char, got {self.char!r}"
             raise ValueError(msg)
 
+    def mutate_char(self, new_char: str, revert_frames: int) -> None:
+        """Temporarily replace this letter's character."""
+        if self.kind != "letter":
+            msg = "only letter windows can mutate char"
+            raise ValueError(msg)
+        if len(new_char) != 1:
+            msg = f"char must be single character, got {new_char!r}"
+            raise ValueError(msg)
+        self.char = new_char
+        self.mutate_frames_remaining = revert_frames
+
     def respawn(
         self,
         seed: float,
@@ -99,6 +110,9 @@ class WindowState:
         drift_phase_y: float,
     ) -> None:
         """Reset visual parameters for a noise window respawn."""
+        if self.kind != "noise":
+            msg = "respawn() is only valid for noise windows"
+            raise ValueError(msg)
         self.seed = seed
         self.hue_offset = hue_offset
         self.speed = speed
@@ -294,9 +308,8 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
 
     # HACK: Reset ModernGL's cached default context so create_context()
     # binds to this window.  Accesses private API; may break on upgrades.
-    try:
-        _mgl._store.default_context = None  # type: ignore[attr-defined]
-    except AttributeError:
+    _store = getattr(_mgl, "_store", None)
+    if _store is None or not hasattr(_store, "default_context"):
         print(
             f"_spawn_window: ModernGL {getattr(_mgl, '__version__', '?')} internal API "
             "(_store.default_context) not found — cannot isolate GL context; "
@@ -305,6 +318,7 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
         )
         glfw.destroy_window(win)
         return False
+    _store.default_context = None
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
@@ -360,7 +374,7 @@ def _pick_noise_respawn_position(
     screen_h: int,
     *,
     window: WindowState,
-) -> layout.NoisePosition:
+) -> layout.GridPosition:
     """Choose a respawn cell that avoids letters and other live noise windows."""
     occupied = letter_cells | _occupied_noise_cells(active, exclude=window)
     return layout.random_grid_position(
@@ -436,10 +450,11 @@ def run(
         scene.from_array(initial_state)
 
     # Fail fast if ModernGL's internal API is missing (used by _spawn_window)
-    if not hasattr(_mgl, "_store") or not hasattr(_mgl._store, "default_context"):  # type: ignore[attr-defined]
+    _store = getattr(_mgl, "_store", None)
+    if _store is None or not hasattr(_store, "default_context"):
         glfw.terminate()
         msg = (
-            f"ModernGL {_mgl.__version__} internal API "  # type: ignore[attr-defined]
+            f"ModernGL {getattr(_mgl, '__version__', '?')} internal API "
             "(_store.default_context) not found — "
             "this version is incompatible; consider pinning moderngl<6"
         )
@@ -451,47 +466,41 @@ def run(
 
     def on_key(_win: object, key: int, _scancode: int, action: int, _mods: int) -> None:
         nonlocal should_quit
-        try:
-            if action != glfw.PRESS:
-                return
-            if key in (glfw.KEY_ESCAPE, glfw.KEY_Q):
-                should_quit = True
-            elif key == glfw.KEY_S:
+        if action != glfw.PRESS:
+            return
+        if key in (glfw.KEY_ESCAPE, glfw.KEY_Q):
+            should_quit = True
+        elif key == glfw.KEY_S:
+            try:
+                io_npy.save_preset("preset.npy", scene.to_array())
+            except OSError as exc:
+                print(f"Failed to save preset: {exc}", file=sys.stderr)
+        elif key == glfw.KEY_F and active:
+            ws0 = active[0]
+            if ws0.handle is not None:
                 try:
-                    io_npy.save_preset("preset.npy", scene.to_array())
-                except OSError as exc:
-                    print(f"Failed to save preset: {exc}", file=sys.stderr)
-            elif key == glfw.KEY_F and active:
-                ws0 = active[0]
-                if ws0.handle is not None:
-                    try:
-                        glfw.make_context_current(ws0.handle.window)
-                        io_npy.dump_framebuffer(
-                            ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
-                        )
-                    except (OSError, _mgl.Error, ValueError, AttributeError) as exc:
-                        print(f"Failed to dump frame: {exc}", file=sys.stderr)
-        except Exception as exc:
-            print(f"on_key: unexpected error: {exc}", file=sys.stderr)
+                    glfw.make_context_current(ws0.handle.window)
+                    io_npy.dump_framebuffer(
+                        ws0.handle.renderer.ctx, "frame.npy", WIDTH, HEIGHT
+                    )
+                except (OSError, _mgl.Error, ValueError, AttributeError) as exc:
+                    print(f"Failed to dump frame: {exc}", file=sys.stderr)
 
     def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
+        if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
+            return
         try:
-            if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
-                return
-            try:
-                ws = win_to_state.get(_win_addr(win))
-            except ValueError as exc:
-                print(f"on_mouse_button: {exc}", file=sys.stderr)
-                return
-            if ws is None:
-                return
-            ws.flash_remaining = FLASH_FRAMES
-            try:
-                audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
-            except OSError as exc:
-                print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
-        except Exception as exc:
-            print(f"on_mouse_button: unexpected error: {exc}", file=sys.stderr)
+            ws = win_to_state.get(_win_addr(win))
+        except ValueError as exc:
+            print(f"on_mouse_button: {exc}", file=sys.stderr)
+            return
+        if ws is None:
+            return
+        ws.flash_remaining = FLASH_FRAMES
+        try:
+            audio.play_tone(ws.col, ws.row, total_rows, chaos=scene.chaos_clock)
+        except OSError as exc:
+            print(f"on_mouse_button: audio error: {exc}", file=sys.stderr)
 
     # --- main loop ---
     start_time = glfw.get_time()
@@ -540,7 +549,8 @@ def run(
             if not on_top_set and not pending:
                 if spawn_fail_count > 0:
                     print(
-                        f"Warning: {spawn_fail_count} window(s) failed to spawn",
+                        f"Warning: {spawn_fail_count} window(s) failed to spawn"
+                        " — check stderr for details",
                         file=sys.stderr,
                     )
                 if not active:
@@ -590,8 +600,10 @@ def run(
                             and ws.mutate_frames_remaining == 0
                             and random.random() < cc * 0.01
                         ):
-                            ws.char = chr(random.randint(33, 90))
-                            ws.mutate_frames_remaining = random.randint(15, 30)
+                            ws.mutate_char(
+                                chr(random.randint(33, 90)),
+                                random.randint(15, 30),
+                            )
 
                         # Noise respawning (at most 1 per frame to avoid stalls)
                         if (

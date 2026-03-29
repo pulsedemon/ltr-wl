@@ -86,8 +86,9 @@ class Renderer:
         if isinstance(u_res, moderngl.Uniform):
             u_res.value = (float(width), float(height))
 
-        # Build ordered uniform list for fast-path drawing
-        # Assumes exactly two shader types; new shaders need explicit mapping here
+        # Build ordered uniform list for fast-path drawing.
+        # Only two shader types supported; defaults to SCENE_UNIFORM_ORDER
+        # for unrecognized shaders. Add explicit mapping for new shader types.
         order = GLYPH_UNIFORM_ORDER if frag == "glyph.frag" else SCENE_UNIFORM_ORDER
         self._ordered_uniforms: list[moderngl.Uniform] = []
         for n in order:
@@ -110,7 +111,8 @@ class Renderer:
     def draw_fast(self, values: SceneUniforms | GlyphUniforms) -> None:
         """Draw with pre-ordered uniform values (no dict/string overhead)."""
         if self._released:
-            return
+            msg = "draw_fast called on released Renderer"
+            raise RuntimeError(msg)
         self.ctx.clear(0.0, 0.0, 0.0)
         for u, v in zip(self._ordered_uniforms, values, strict=True):
             u.value = v

@@ -42,7 +42,10 @@ class Scene:
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (math.tau)
 
     def get_uniforms(self) -> dict[str, float]:
-        """Return shader uniforms as a dict (includes rot_cos/rot_sin)."""
+        """Return base shader uniforms as a dict (no u_flash).
+
+        For rendering, use get_uniforms_tuple() with _make_scene_values().
+        """
         rot_angle = self.t * 0.5 + self.seed
         return {
             "u_time": self.t,
@@ -73,10 +76,10 @@ class Scene:
     def from_array(self, arr: npt.NDArray[np.float32]) -> None:
         """Restore state from a preset array (4 or 5 elements).
 
-        Validates finiteness. All values are loaded directly from the
-        preset array. chaos is overwritten on the next update() call
-        (re-derived from t and chaos_clock each tick).
-        chaos_clock is clamped to [0.0, 1.0].
+        Validates finiteness. chaos and chaos_clock are both overwritten
+        on the next update() call (re-derived from t each tick). They are
+        loaded from the preset only to provide valid initial state before
+        the first update. chaos_clock is clamped to [0.0, 1.0].
         """
         if len(arr) < 4:
             msg = f"Expected preset array of length >= 4, got {len(arr)}"

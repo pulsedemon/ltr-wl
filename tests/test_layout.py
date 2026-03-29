@@ -151,6 +151,14 @@ class TestComputeNoisePositions:
             assert x >= 100 - JITTER
             assert y >= 50 - JITTER
 
+    def test_noise_cells_are_unique(self):
+        random.seed(42)
+        noise = compute_noise_positions(
+            set(), screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        cells = [(n.col, n.row) for n in noise]
+        assert len(cells) == len(set(cells))
+
 
 class TestGridDimensions:
     def test_standard_screen(self):

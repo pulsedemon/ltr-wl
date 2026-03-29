@@ -43,7 +43,7 @@ class LetterPosition(NamedTuple):
     row: int
 
 
-class NoisePosition(NamedTuple):
+class GridPosition(NamedTuple):
     """Position of a noise window in the grid."""
 
     x: int
@@ -64,7 +64,7 @@ JITTER = 15
 def _grid_origin(
     screen_x: int, screen_y: int, screen_w: int, screen_h: int
 ) -> GridOrigin:
-    """Return (origin_x, origin_y, cols, rows) for the full-screen grid."""
+    """Return a GridOrigin for the full-screen grid."""
     cols = max(1, screen_w // TILE)
     rows = max(1, screen_h // TILE)
     grid_w = cols * TILE - GAP
@@ -132,20 +132,20 @@ def compute_noise_positions(
     screen_y: int,
     screen_w: int,
     screen_h: int,
-) -> list[NoisePosition]:
+) -> list[GridPosition]:
     """Fill every grid cell not occupied by a letter with a noise window."""
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
 
-    results: list[NoisePosition] = []
+    results: list[GridPosition] = []
     for row in range(rows):
         for col in range(cols):
             if (col, row) in occupied_cells:
                 continue
             x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
             y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
-            results.append(NoisePosition(x, y, col, row))
+            results.append(GridPosition(x, y, col, row))
 
     random.shuffle(results)
     return results
@@ -163,7 +163,7 @@ def random_grid_position(
     screen_w: int,
     screen_h: int,
     occupied_cells: set[tuple[int, int]] | None = None,
-) -> NoisePosition:
+) -> GridPosition:
     """Return (x, y, col, row) for a random grid cell with jitter.
 
     If *occupied_cells* is provided, avoids those cells when any free
@@ -172,7 +172,7 @@ def random_grid_position(
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
-    if occupied_cells:
+    if occupied_cells is not None:
         available = [
             (col, row)
             for row in range(rows)
@@ -193,7 +193,7 @@ def random_grid_position(
         row = random.randint(0, rows - 1)
     x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
     y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
-    return NoisePosition(x, y, col, row)
+    return GridPosition(x, y, col, row)
 
 
 def assign_spawn_times(

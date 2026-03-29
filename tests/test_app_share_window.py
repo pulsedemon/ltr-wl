@@ -102,7 +102,7 @@ def test_pick_noise_respawn_position_avoids_other_noise_cells(
     other.col = 1
     other.row = 0
 
-    expected = app_mod.layout.NoisePosition(0, 0, 0, 0)
+    expected = app_mod.layout.GridPosition(0, 0, 0, 0)
     random_grid_position = MagicMock(return_value=expected)
     monkeypatch.setattr(app_mod.layout, "random_grid_position", random_grid_position)
 
@@ -262,3 +262,85 @@ def test_make_glyph_values_char_ordinal(monkeypatch: pytest.MonkeyPatch) -> None
 
     vals = app_mod._make_glyph_values(base, ws)
     assert vals.u_char == float(ord("Z"))
+
+
+def test_make_glyph_values_time_scaling(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    base = app_mod.BaseUniforms(t=10.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=0.0)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="A")
+    ws.speed = 2.0
+
+    vals = app_mod._make_glyph_values(base, ws)
+    assert vals.u_time == pytest.approx(20.0)
+
+
+def test_make_glyph_values_hue_wrapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    base = app_mod.BaseUniforms(t=1.0, seed=1.0, chaos=0.5, chaos_clock=0.5, hue=5.0)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="A")
+    ws.hue_offset = 3.0
+
+    vals = app_mod._make_glyph_values(base, ws)
+    assert vals.u_hue == pytest.approx((5.0 + 3.0) % math.tau)
+
+
+# --- _win_addr tests ---
+
+
+def test_win_addr_returns_int(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    import ctypes
+
+    win = ctypes.c_void_p(12345)
+    assert app_mod._win_addr(win) == 12345
+
+
+def test_win_addr_rejects_null(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    import ctypes
+
+    with pytest.raises(ValueError, match="null"):
+        app_mod._win_addr(ctypes.c_void_p(None))
+
+
+# --- mutate_char tests ---
+
+
+def test_mutate_char_on_letter(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="A")
+
+    ws.mutate_char("Z", 10)
+    assert ws.char == "Z"
+    assert ws.mutate_frames_remaining == 10
+
+
+def test_mutate_char_rejects_noise(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+
+    with pytest.raises(ValueError, match="only letter"):
+        ws.mutate_char("X", 5)
+
+
+def test_mutate_char_rejects_multi_char(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="A")
+
+    with pytest.raises(ValueError, match="single character"):
+        ws.mutate_char("AB", 5)
+
+
+def test_respawn_rejects_letter(monkeypatch: pytest.MonkeyPatch) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    ws = app_mod._make_window_state("letter", 0, 0, 0, 0, 0.0, char="A")
+
+    with pytest.raises(ValueError, match="only valid for noise"):
+        ws.respawn(
+            seed=1.0,
+            hue_offset=0.0,
+            speed=1.0,
+            position=(0, 0, 0, 0),
+            drift_phase_x=0.0,
+            drift_phase_y=0.0,
+        )
