@@ -75,6 +75,12 @@ class Scene:
         )
 
     def from_array(self, arr: np.ndarray[tuple[int], np.dtype[np.float32]]) -> None:
+        """Restore state from a preset array (4 or 5 elements).
+
+        Validates finiteness but does not enforce ranges for t, seed,
+        chaos, or hue — values are re-derived on the next update() call.
+        Only chaos_clock is clamped to [0.0, 1.0].
+        """
         if len(arr) < 4:
             msg = f"Expected preset array of length >= 4, got {len(arr)}"
             raise ValueError(msg)
