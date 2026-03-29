@@ -17,7 +17,7 @@ import numpy as np
 
 from . import audio, io_npy, layout, macos_always_on_top
 from .render import GlyphUniforms, Renderer, SceneUniforms
-from .scene import Scene
+from .scene import BaseUniforms, Scene
 
 GlfwWindow = Any  # opaque handle from glfw.create_window()
 
@@ -26,13 +26,6 @@ HEIGHT = 128
 FLASH_FRAMES = 8  # click-feedback flash duration in render ticks
 # round-robin; each window renders once every N frames (~15 FPS per window at 60 FPS)
 NUM_RENDER_GROUPS = 4
-
-# Indices into the base uniforms tuple from Scene.get_uniforms_tuple()
-# Order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
-_BASE_T = 0
-_BASE_CHAOS = 2
-_BASE_CHAOS_CLOCK = 3
-_BASE_HUE = 4
 
 
 @dataclass
@@ -61,22 +54,21 @@ class WindowState:
     renderer: Renderer | None = None
 
 
-def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> SceneUniforms:
-    """Build scene uniform tuple from base tuple + per-window offsets.
+def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
+    """Build scene uniform values from base uniforms + per-window offsets.
 
-    Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
-    Note: rot_cos/rot_sin from base are discarded and recomputed
-    per-window using the window's speed and seed.
+    rot_cos/rot_sin from base are discarded and recomputed per-window
+    using the window's speed and seed.
     """
-    t = base[_BASE_T] * ws.speed
+    t = base.t * ws.speed
     rot_angle = t * 0.5 + ws.seed
-    hue = (base[_BASE_HUE] + ws.hue_offset) % math.tau
+    hue = (base.hue + ws.hue_offset) % math.tau
     flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
     return SceneUniforms(
         u_time=t,
         u_seed=ws.seed,
-        u_chaos=base[_BASE_CHAOS],
-        u_chaos_clock=base[_BASE_CHAOS_CLOCK],
+        u_chaos=base.chaos,
+        u_chaos_clock=base.chaos_clock,
         u_hue=hue,
         u_rot_cos=math.cos(rot_angle),
         u_rot_sin=math.sin(rot_angle),
@@ -84,18 +76,15 @@ def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> SceneUniform
     )
 
 
-def _make_glyph_values(base: tuple[float, ...], ws: WindowState) -> GlyphUniforms:
-    """Build glyph uniform tuple from base tuple + per-window offsets.
-
-    Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
-    """
-    t = base[_BASE_T] * ws.speed
-    hue = (base[_BASE_HUE] + ws.hue_offset) % math.tau
+def _make_glyph_values(base: BaseUniforms, ws: WindowState) -> GlyphUniforms:
+    """Build glyph uniform values from base uniforms + per-window offsets."""
+    t = base.t * ws.speed
+    hue = (base.hue + ws.hue_offset) % math.tau
     flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
     return GlyphUniforms(
         u_time=t,
         u_seed=ws.seed,
-        u_chaos_clock=base[_BASE_CHAOS_CLOCK],
+        u_chaos_clock=base.chaos_clock,
         u_hue=hue,
         u_char=float(ord(ws.char)),
         u_flash=flash,
@@ -134,7 +123,7 @@ def _handle_render_error(ws: WindowState) -> None:
     ws.window = None
 
 
-def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
+def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
     """Render one frame for a window, ticking mutation/glitch/flash timers.
 
     Callers should pre-filter windows where *ws.window* or *ws.renderer*
@@ -186,9 +175,7 @@ def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) ->
         ws.flash_remaining -= 1
 
 
-def _try_render_window(
-    ws: WindowState, base_tuple: tuple[float, ...], cc: float
-) -> None:
+def _try_render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
     """Render one window, catching and handling GPU errors."""
     try:
         _render_window(ws, base_tuple, cc)

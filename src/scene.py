@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import NamedTuple
 
 import numpy as np
 
@@ -18,6 +19,18 @@ _UNIFORM_KEYS = (
     "u_rot_cos",
     "u_rot_sin",
 )
+
+
+class BaseUniforms(NamedTuple):
+    """Base uniform values returned by Scene.get_uniforms_tuple()."""
+
+    t: float
+    seed: float
+    chaos: float
+    chaos_clock: float
+    hue: float
+    rot_cos: float
+    rot_sin: float
 
 
 class Scene:
@@ -42,20 +55,17 @@ class Scene:
     def get_uniforms(self) -> dict[str, float]:
         return dict(zip(_UNIFORM_KEYS, self.get_uniforms_tuple(), strict=True))
 
-    def get_uniforms_tuple(self) -> tuple[float, ...]:
-        """Return base uniforms as a fixed-order tuple (no dict allocation).
-
-        Order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
-        """
+    def get_uniforms_tuple(self) -> BaseUniforms:
+        """Return base uniforms as a named tuple (no dict allocation)."""
         rot_angle = self.t * 0.5 + self.seed
-        return (
-            self.t,
-            self.seed,
-            self.chaos,
-            self.chaos_clock,
-            self.hue,
-            math.cos(rot_angle),
-            math.sin(rot_angle),
+        return BaseUniforms(
+            t=self.t,
+            seed=self.seed,
+            chaos=self.chaos,
+            chaos_clock=self.chaos_clock,
+            hue=self.hue,
+            rot_cos=math.cos(rot_angle),
+            rot_sin=math.sin(rot_angle),
         )
 
     def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:

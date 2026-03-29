@@ -105,7 +105,7 @@ class Renderer:
             u.value = value
         self.vao.render(moderngl.TRIANGLE_STRIP)
 
-    def draw_fast(self, values: tuple[float, ...]) -> None:
+    def draw_fast(self, values: SceneUniforms | GlyphUniforms) -> None:
         """Draw with pre-ordered uniform values (no dict/string overhead)."""
         self.ctx.clear(0.0, 0.0, 0.0)
         for u, v in zip(self._ordered_uniforms, values, strict=True):

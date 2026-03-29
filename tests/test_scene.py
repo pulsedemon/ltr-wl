@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from src.scene import Scene
+from src.scene import BaseUniforms, Scene
 
 
 class TestSceneInit:
@@ -116,11 +116,25 @@ class TestSceneUniforms:
 
 
 class TestSceneUniformsTuple:
-    def test_tuple_length_matches_keys(self):
+    def test_returns_base_uniforms(self):
         scene = Scene()
         scene.update(1.0)
         t = scene.get_uniforms_tuple()
-        assert len(t) == 7
+        assert isinstance(t, BaseUniforms)
+
+    def test_tuple_length_matches_fields(self):
+        scene = Scene()
+        scene.update(1.0)
+        t = scene.get_uniforms_tuple()
+        assert len(t) == len(BaseUniforms._fields)
+
+    def test_named_access(self):
+        scene = Scene()
+        scene.update(2.5)
+        t = scene.get_uniforms_tuple()
+        assert t.t == pytest.approx(2.5)
+        assert t.chaos >= 0.0
+        assert t.hue >= 0.0
 
     def test_tuple_values_match_dict(self):
         scene = Scene()
