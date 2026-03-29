@@ -29,6 +29,14 @@ NUM_RENDER_GROUPS = 4
 
 
 @dataclass
+class GlitchState:
+    """Active glitch effect on a window."""
+
+    frames_remaining: int
+    mode: Literal["black", "static", "freeze"]
+
+
+@dataclass
 class WindowState:
     """Per-window metadata for rendering and spawning."""
 
@@ -43,8 +51,7 @@ class WindowState:
     spawn_time: float
     drift_phase_x: float = 0.0
     drift_phase_y: float = 0.0
-    glitch_frames_remaining: int = 0
-    glitch_mode: Literal["black", "static", "freeze"] | None = None
+    glitch: GlitchState | None = None
     col: int = 0
     row: int = 0
     render_group: int = 0
@@ -147,16 +154,18 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
             ws.char = ws.original_char
 
     # Glitch-out handling
-    if ws.glitch_frames_remaining > 0:
-        ws.glitch_frames_remaining -= 1
-        if ws.glitch_mode == "black":
+    if ws.glitch is not None:
+        ws.glitch.frames_remaining -= 1
+        if ws.glitch.mode == "black":
             ws.renderer.ctx.clear(0.0, 0.0, 0.0)
             glfw.swap_buffers(ws.window)
-        elif ws.glitch_mode == "static":
+        elif ws.glitch.mode == "static":
             g = random.random() * 0.5
             ws.renderer.ctx.clear(g, g, g)
             glfw.swap_buffers(ws.window)
         # "freeze" = skip draw and swap, keeping the last displayed frame
+        if ws.glitch.frames_remaining <= 0:
+            ws.glitch = None
         if ws.flash_remaining > 0:
             ws.flash_remaining -= 1
         return
@@ -164,8 +173,10 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
     # ~2% chance per unit chaos per render tick
     if cc > 0.0 and random.random() < cc * 0.02:
         # 5-15 render ticks (~0.3-1s at 60fps / NUM_RENDER_GROUPS)
-        ws.glitch_frames_remaining = random.randint(5, 15)
-        ws.glitch_mode = random.choice(["black", "static", "freeze"])
+        ws.glitch = GlitchState(
+            frames_remaining=random.randint(5, 15),
+            mode=random.choice(["black", "static", "freeze"]),
+        )
 
     if ws.kind == "letter":
         values = _make_glyph_values(base_tuple, ws)
@@ -484,8 +495,7 @@ def run(
                 )
                 ws.drift_phase_x = random.uniform(0.0, math.tau)
                 ws.drift_phase_y = random.uniform(0.0, math.tau)
-                ws.glitch_frames_remaining = 0
-                ws.glitch_mode = None
+                ws.glitch = None
                 if ws.window:
                     try:
                         glfw.set_window_pos(ws.window, ws.x, ws.y)
