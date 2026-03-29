@@ -27,9 +27,8 @@ def dump_framebuffer(
     height: int = 128,
 ) -> None:
     raw = ctx.fbo.read(components=3)
-    pixels: np.ndarray[tuple[int, int, int], np.dtype[np.uint8]] = np.frombuffer(
-        raw, dtype=np.uint8
-    ).reshape((height, width, 3))
+    flat = np.frombuffer(raw, dtype=np.uint8)
+    pixels = flat.reshape((height, width, 3))  # type: ignore[reportUnknownMemberType]
     # OpenGL reads bottom-to-top; flip vertically
-    pixels = pixels[::-1].copy()
-    np.save(path, pixels)
+    flipped: np.ndarray[tuple[int, int, int], np.dtype[np.uint8]] = pixels[::-1].copy()  # type: ignore[reportUnknownMemberType]
+    np.save(path, flipped)
