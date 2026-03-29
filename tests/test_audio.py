@@ -12,7 +12,7 @@ import numpy as np
 if "sounddevice" not in sys.modules:
     _mock_sd = ModuleType("sounddevice")
     _mock_sd.play = MagicMock()  # type: ignore[attr-defined]
-    _mock_sd.PortAudioError = type("PortAudioError", (Exception,), {})  # type: ignore[attr-defined]
+    _mock_sd.PortAudioError = type("PortAudioError", (OSError,), {})  # type: ignore[attr-defined]
     sys.modules["sounddevice"] = _mock_sd
 
 from src.audio import (

@@ -33,7 +33,7 @@ class Scene:
         t = self.t
         self.chaos_clock = min(1.0, (t / CHAOS_RAMP_SECONDS) ** 0.5)
         self.seed += dt * 0.1
-        # 0.15 floor: shapes always have organic wobble even before chaos ramps up
+        # 0.15 floor + 0.85 range = [0.15, 1.0]: shapes always have organic wobble
         self.chaos = 0.15 + (0.5 + 0.5 * math.sin(t * 0.7)) * self.chaos_clock * 0.85
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (2.0 * math.pi)
 

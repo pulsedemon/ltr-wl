@@ -42,22 +42,34 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
 
         # setLevel: expects an NSInteger argument
         set_level_sel = objc.sel_registerName(b"setLevel:")
-        ns_floating_window_level = 3
+        ns_floating_window_level = 3  # CGWindowLevelForKey(kCGFloatingWindowLevelKey)
+        obj_at_index_sel = objc.sel_registerName(b"objectAtIndex:")
 
-        set_level = objc.objc_msgSend
-        set_level.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
-        set_level.restype = None
+        # Create distinct CFUNCTYPE callables so argtypes don't alias
+        _obj_at_type = ctypes.CFUNCTYPE(
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+        )
+        _set_level_type = ctypes.CFUNCTYPE(
+            None,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_long,
+        )
+        obj_at_fn = _obj_at_type(("objc_msgSend", objc))
+        set_level_fn = _set_level_type(("objc_msgSend", objc))
 
         for i in range(count):
-            obj_at = objc.objc_msgSend
-            obj_at.argtypes = [
-                ctypes.c_void_p,
-                ctypes.c_void_p,
-                ctypes.c_ulong,
-            ]
-            obj_at.restype = ctypes.c_void_p
-            win = obj_at(windows, objc.sel_registerName(b"objectAtIndex:"), i)
-            set_level(win, set_level_sel, ns_floating_window_level)
+            win = obj_at_fn(windows, obj_at_index_sel, i)
+            set_level_fn(win, set_level_sel, ns_floating_window_level)
 
-    except Exception as exc:
-        print(f"macos_always_on_top: {exc}", file=sys.stderr)
+    except Exception:
+        import traceback
+
+        print(
+            "macos_always_on_top: failed to set window level:\n"
+            + traceback.format_exc(),
+            file=sys.stderr,
+        )

@@ -90,6 +90,13 @@ class TestComputeLetterPositions:
         assert positions == []
         assert occupied == set()
 
+    def test_all_spaces_returns_empty(self):
+        positions, occupied = compute_letter_positions(
+            "   ", screen_x=0, screen_y=0, screen_w=1920, screen_h=1080
+        )
+        assert positions == []
+        assert occupied == set()
+
 
 class TestComputeNoisePositions:
     def test_fills_remaining_grid_cells(self):
@@ -176,6 +183,11 @@ class TestAssignSpawnTimes:
         noise_times, letter_times = assign_spawn_times(noise_count=5, letter_count=1)
         assert len(noise_times) == 5
         assert letter_times == [0.3]
+
+    def test_zero_noise(self):
+        noise_times, letter_times = assign_spawn_times(noise_count=0, letter_count=3)
+        assert noise_times == []
+        assert len(letter_times) == 3
 
 
 class TestRandomGridPosition:

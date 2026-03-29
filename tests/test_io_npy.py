@@ -44,6 +44,15 @@ class TestPresetRoundTrip:
         loaded = load_preset(path)
         assert loaded.dtype == np.float32
 
+    def test_load_rejects_npz_file(self, tmp_path: Path):
+        npz_path = tmp_path / "bad.npz"
+        np.savez(npz_path, data=np.array([1.0, 2.0]))
+        # Rename to .npy so load_preset reads it via np.load
+        npy_path = tmp_path / "bad.npy"
+        npz_path.rename(npy_path)
+        with pytest.raises(TypeError, match="Expected ndarray"):
+            load_preset(npy_path)
+
 
 class TestDumpFramebuffer:
     def test_writes_flipped_framebuffer(self, tmp_path: Path, mock_moderngl_ctx):

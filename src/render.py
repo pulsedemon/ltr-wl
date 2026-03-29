@@ -11,7 +11,8 @@ SHADER_DIR = Path(__file__).parent / "shaders"
 
 _shader_cache: dict[str, str] = {}
 
-# Fixed uniform orders for tuple-based fast path (must match Scene/app tuple builders)
+# Fixed uniform orders for tuple-based fast path
+# (must match _make_scene_values / _make_glyph_values in app.py)
 SCENE_UNIFORM_ORDER: tuple[str, ...] = (
     "u_time",
     "u_seed",

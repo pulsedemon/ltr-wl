@@ -21,8 +21,8 @@ from .scene import Scene
 
 WIDTH = 128
 HEIGHT = 128
-FLASH_FRAMES = 8
-NUM_RENDER_GROUPS = 4
+FLASH_FRAMES = 8  # click-feedback flash duration in render ticks
+NUM_RENDER_GROUPS = 4  # round-robin; higher = less GPU work, choppier animation
 
 
 @dataclass
@@ -99,7 +99,8 @@ def _win_addr(win: object) -> int:
 def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
     """Render one frame for a window, ticking mutation/glitch/flash timers.
 
-    Callers must ensure *ws.window* and *ws.renderer* are not None.
+    Callers should pre-filter windows where *ws.window* or *ws.renderer*
+    are None for performance.  Exits early for safety if either is None.
     May randomly trigger a new glitch sequence when *cc* > 0.
     """
     if ws.window is None or ws.renderer is None:
@@ -198,14 +199,14 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     except AttributeError:
         print(
             "_spawn_window: ModernGL internal API (_store.default_context) "
-            "not found — context sharing may fail",
+            "not found — Renderer may bind to wrong GL context",
             file=sys.stderr,
         )
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
         ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
-    except (_mgl.Error, OSError) as exc:
+    except (_mgl.Error, OSError, ValueError) as exc:
         print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
@@ -295,13 +296,16 @@ def run(
                     io_npy.dump_framebuffer(
                         ws0.renderer.ctx, "frame.npy", WIDTH, HEIGHT
                     )
-                except OSError as exc:
+                except (OSError, _mgl.Error) as exc:
                     print(f"Failed to dump frame: {exc}", file=sys.stderr)
 
     def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
         if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
             return
-        ws = win_to_state.get(_win_addr(win))
+        try:
+            ws = win_to_state.get(_win_addr(win))
+        except ValueError:
+            return
         if ws is None:
             return
         ws.flash_remaining = FLASH_FRAMES
@@ -427,11 +431,19 @@ def run(
                     continue
                 try:
                     _render_window(ws, base_tuple, cc)
-                except Exception as exc:
+                except (_mgl.Error, OSError) as exc:
                     print(
-                        f"Render error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                        f"Render error ({ws.kind} {ws.col},{ws.row}): "
+                        f"{type(exc).__name__}: {exc}",
                         file=sys.stderr,
                     )
+                    if ws.renderer:
+                        try:
+                            glfw.make_context_current(ws.window)
+                            ws.renderer.release()
+                        except Exception:
+                            pass
+                    ws.renderer = None
                     ws.window = None
 
             # Render flashing windows from other groups (click feedback)
@@ -442,11 +454,19 @@ def run(
                     if ws.flash_remaining > 0 and ws.window and ws.renderer:
                         try:
                             _render_window(ws, base_tuple, cc)
-                        except Exception as exc:
+                        except (_mgl.Error, OSError) as exc:
                             print(
-                                f"Render error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                                f"Render error ({ws.kind} {ws.col},{ws.row}): "
+                                f"{type(exc).__name__}: {exc}",
                                 file=sys.stderr,
                             )
+                            if ws.renderer:
+                                try:
+                                    glfw.make_context_current(ws.window)
+                                    ws.renderer.release()
+                                except Exception:
+                                    pass
+                            ws.renderer = None
                             ws.window = None
 
             # --- FPS / profile ---
@@ -481,4 +501,7 @@ def run(
                     glfw.destroy_window(ws.window)
                 except Exception as exc:
                     print(f"Cleanup error (window): {exc}", file=sys.stderr)
-        glfw.terminate()
+        try:
+            glfw.terminate()
+        except Exception as exc:
+            print(f"Cleanup error (glfw.terminate): {exc}", file=sys.stderr)

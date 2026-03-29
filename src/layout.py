@@ -36,9 +36,9 @@ class NoisePosition(NamedTuple):
 
 WIDTH = 128
 HEIGHT = 128
-GAP = 16
+GAP = 16  # pixel gap between grid cells
 TILE = WIDTH + GAP
-JITTER = 15
+JITTER = 15  # max random offset per window (< GAP to prevent cell overlap)
 
 
 def _grid_origin(
