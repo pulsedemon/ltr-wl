@@ -11,6 +11,26 @@ SHADER_DIR = Path(__file__).parent / "shaders"
 
 _shader_cache: dict[str, str] = {}
 
+# Fixed uniform orders for tuple-based fast path (must match Scene/app tuple builders)
+SCENE_UNIFORM_ORDER: tuple[str, ...] = (
+    "u_time",
+    "u_seed",
+    "u_chaos",
+    "u_chaos_clock",
+    "u_hue",
+    "u_rot_cos",
+    "u_rot_sin",
+    "u_flash",
+)
+GLYPH_UNIFORM_ORDER: tuple[str, ...] = (
+    "u_time",
+    "u_seed",
+    "u_chaos_clock",
+    "u_hue",
+    "u_char",
+    "u_flash",
+)
+
 
 def _load_shader(name: str) -> str:
     """Load shader source, caching to avoid redundant disk reads."""
@@ -51,12 +71,25 @@ class Renderer:
 
         self.prog["u_resolution"].value = (float(width), float(height))
 
+        # Build ordered uniform list for fast-path drawing
+        order = GLYPH_UNIFORM_ORDER if frag == "glyph.frag" else SCENE_UNIFORM_ORDER
+        self._ordered_uniforms: list[moderngl.Uniform] = [
+            self._uniform_cache[n] for n in order if n in self._uniform_cache
+        ]
+
     def draw(self, uniforms: dict[str, float]) -> None:
         self.ctx.clear(0.0, 0.0, 0.0)
         for name, value in uniforms.items():
             u = self._uniform_cache.get(name)
             if u is not None:
                 u.value = value
+        self.vao.render(moderngl.TRIANGLE_STRIP)
+
+    def draw_fast(self, values: tuple[float, ...]) -> None:
+        """Draw with pre-ordered uniform values (no dict/string overhead)."""
+        self.ctx.clear(0.0, 0.0, 0.0)
+        for u, v in zip(self._ordered_uniforms, values, strict=False):
+            u.value = v
         self.vao.render(moderngl.TRIANGLE_STRIP)
 
     def release(self) -> None:

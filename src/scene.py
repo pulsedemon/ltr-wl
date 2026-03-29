@@ -38,6 +38,22 @@ class Scene:
             "u_rot_sin": math.sin(rot_angle),
         }
 
+    def get_uniforms_tuple(self) -> tuple[float, ...]:
+        """Return base uniforms as a fixed-order tuple (no dict allocation).
+
+        Order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
+        """
+        rot_angle = self.t * 0.5 + self.seed
+        return (
+            self.t,
+            self.seed,
+            self.chaos,
+            self.chaos_clock,
+            self.hue,
+            math.cos(rot_angle),
+            math.sin(rot_angle),
+        )
+
     def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
         return np.array(
             [self.t, self.seed, self.chaos, self.hue, self.chaos_clock],

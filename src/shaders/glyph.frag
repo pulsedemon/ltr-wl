@@ -22,64 +22,45 @@ float hash(vec2 p) {
 // --- 5x7 bitmap font ---
 // Each character is a 5-wide x 7-tall pixel grid.
 // Each row is a 5-bit integer: bit4=left, bit0=right.
+// Chars 32 (space) through 90 (Z) = 59 slots × 7 rows = 413 entries.
+// Unmapped chars in the range have all-zero rows (render blank).
+
+const uint FONT_DATA[413] = uint[413](
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 4u, 4u, 4u, 4u, 4u, 0u, 4u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 4u, 4u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 4u, 8u, 0u, 0u, 0u, 14u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 4u, 1u, 1u, 2u, 4u, 8u, 16u, 16u,
+    14u, 17u, 19u, 21u, 25u, 17u, 14u, 4u, 12u, 4u, 4u, 4u, 4u, 14u,
+    14u, 17u, 1u, 2u, 4u, 8u, 31u, 31u, 2u, 4u, 2u, 1u, 17u, 14u,
+    2u, 6u, 10u, 18u, 31u, 2u, 2u, 31u, 16u, 30u, 1u, 1u, 17u, 14u,
+    6u, 8u, 16u, 30u, 17u, 17u, 14u, 31u, 1u, 2u, 4u, 8u, 8u, 8u,
+    14u, 17u, 17u, 14u, 17u, 17u, 14u, 14u, 17u, 17u, 15u, 1u, 2u, 12u,
+    0u, 4u, 0u, 0u, 0u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 14u, 17u, 1u, 2u, 4u, 0u, 4u,
+    0u, 0u, 0u, 0u, 0u, 0u, 0u, 14u, 17u, 17u, 31u, 17u, 17u, 17u,
+    30u, 17u, 17u, 30u, 17u, 17u, 30u, 14u, 17u, 16u, 16u, 16u, 17u, 14u,
+    28u, 18u, 17u, 17u, 17u, 18u, 28u, 31u, 16u, 16u, 30u, 16u, 16u, 31u,
+    31u, 16u, 16u, 30u, 16u, 16u, 16u, 14u, 17u, 16u, 19u, 17u, 17u, 14u,
+    17u, 17u, 17u, 31u, 17u, 17u, 17u, 14u, 4u, 4u, 4u, 4u, 4u, 14u,
+    7u, 2u, 2u, 2u, 2u, 18u, 12u, 17u, 18u, 20u, 24u, 20u, 18u, 17u,
+    16u, 16u, 16u, 16u, 16u, 16u, 31u, 17u, 27u, 21u, 21u, 17u, 17u, 17u,
+    17u, 17u, 25u, 21u, 19u, 17u, 17u, 14u, 17u, 17u, 17u, 17u, 17u, 14u,
+    30u, 17u, 17u, 30u, 16u, 16u, 16u, 14u, 17u, 17u, 17u, 21u, 18u, 13u,
+    30u, 17u, 17u, 30u, 20u, 18u, 17u, 14u, 17u, 16u, 14u, 1u, 17u, 14u,
+    31u, 4u, 4u, 4u, 4u, 4u, 4u, 17u, 17u, 17u, 17u, 17u, 17u, 14u,
+    17u, 17u, 17u, 17u, 10u, 10u, 4u, 17u, 17u, 17u, 21u, 21u, 27u, 17u,
+    17u, 17u, 10u, 4u, 10u, 17u, 17u, 17u, 17u, 10u, 4u, 4u, 4u, 4u,
+    31u, 1u, 2u, 4u, 8u, 16u, 31u
+);
 
 float glyph_line(int ch, int row) {
-
-    // Space
-    if (ch == 32) return 0.0;
-
-    // Digits 0-9
-    if (ch == 48) { int d[7] = int[7](14,17,19,21,25,17,14); return float(d[row]); }
-    if (ch == 49) { int d[7] = int[7](4,12,4,4,4,4,14); return float(d[row]); }
-    if (ch == 50) { int d[7] = int[7](14,17,1,2,4,8,31); return float(d[row]); }
-    if (ch == 51) { int d[7] = int[7](31,2,4,2,1,17,14); return float(d[row]); }
-    if (ch == 52) { int d[7] = int[7](2,6,10,18,31,2,2); return float(d[row]); }
-    if (ch == 53) { int d[7] = int[7](31,16,30,1,1,17,14); return float(d[row]); }
-    if (ch == 54) { int d[7] = int[7](6,8,16,30,17,17,14); return float(d[row]); }
-    if (ch == 55) { int d[7] = int[7](31,1,2,4,8,8,8); return float(d[row]); }
-    if (ch == 56) { int d[7] = int[7](14,17,17,14,17,17,14); return float(d[row]); }
-    if (ch == 57) { int d[7] = int[7](14,17,17,15,1,2,12); return float(d[row]); }
-
-    // Uppercase A-Z
-    if (ch == 65) { int d[7] = int[7](14,17,17,31,17,17,17); return float(d[row]); }
-    if (ch == 66) { int d[7] = int[7](30,17,17,30,17,17,30); return float(d[row]); }
-    if (ch == 67) { int d[7] = int[7](14,17,16,16,16,17,14); return float(d[row]); }
-    if (ch == 68) { int d[7] = int[7](28,18,17,17,17,18,28); return float(d[row]); }
-    if (ch == 69) { int d[7] = int[7](31,16,16,30,16,16,31); return float(d[row]); }
-    if (ch == 70) { int d[7] = int[7](31,16,16,30,16,16,16); return float(d[row]); }
-    if (ch == 71) { int d[7] = int[7](14,17,16,19,17,17,14); return float(d[row]); }
-    if (ch == 72) { int d[7] = int[7](17,17,17,31,17,17,17); return float(d[row]); }
-    if (ch == 73) { int d[7] = int[7](14,4,4,4,4,4,14); return float(d[row]); }
-    if (ch == 74) { int d[7] = int[7](7,2,2,2,2,18,12); return float(d[row]); }
-    if (ch == 75) { int d[7] = int[7](17,18,20,24,20,18,17); return float(d[row]); }
-    if (ch == 76) { int d[7] = int[7](16,16,16,16,16,16,31); return float(d[row]); }
-    if (ch == 77) { int d[7] = int[7](17,27,21,21,17,17,17); return float(d[row]); }
-    if (ch == 78) { int d[7] = int[7](17,17,25,21,19,17,17); return float(d[row]); }
-    if (ch == 79) { int d[7] = int[7](14,17,17,17,17,17,14); return float(d[row]); }
-    if (ch == 80) { int d[7] = int[7](30,17,17,30,16,16,16); return float(d[row]); }
-    if (ch == 81) { int d[7] = int[7](14,17,17,17,21,18,13); return float(d[row]); }
-    if (ch == 82) { int d[7] = int[7](30,17,17,30,20,18,17); return float(d[row]); }
-    if (ch == 83) { int d[7] = int[7](14,17,16,14,1,17,14); return float(d[row]); }
-    if (ch == 84) { int d[7] = int[7](31,4,4,4,4,4,4); return float(d[row]); }
-    if (ch == 85) { int d[7] = int[7](17,17,17,17,17,17,14); return float(d[row]); }
-    if (ch == 86) { int d[7] = int[7](17,17,17,17,10,10,4); return float(d[row]); }
-    if (ch == 87) { int d[7] = int[7](17,17,17,21,21,27,17); return float(d[row]); }
-    if (ch == 88) { int d[7] = int[7](17,17,10,4,10,17,17); return float(d[row]); }
-    if (ch == 89) { int d[7] = int[7](17,17,10,4,4,4,4); return float(d[row]); }
-    if (ch == 90) { int d[7] = int[7](31,1,2,4,8,16,31); return float(d[row]); }
-
-    // Punctuation
-    if (ch == 33) { int d[7] = int[7](4,4,4,4,4,0,4); return float(d[row]); }  // !
-    if (ch == 63) { int d[7] = int[7](14,17,1,2,4,0,4); return float(d[row]); } // ?
-    if (ch == 46) { int d[7] = int[7](0,0,0,0,0,0,4); return float(d[row]); }   // .
-    if (ch == 44) { int d[7] = int[7](0,0,0,0,0,4,8); return float(d[row]); }   // ,
-    if (ch == 45) { int d[7] = int[7](0,0,0,14,0,0,0); return float(d[row]); }  // -
-    if (ch == 39) { int d[7] = int[7](4,4,0,0,0,0,0); return float(d[row]); }   // '
-    if (ch == 58) { int d[7] = int[7](0,4,0,0,0,4,0); return float(d[row]); }   // :
-    if (ch == 47) { int d[7] = int[7](1,1,2,4,8,16,16); return float(d[row]); } // /
-
-    // Unknown character: filled block
-    return 31.0;
+    if (ch < 32 || ch > 90) return 31.0;  // unknown: filled block
+    return float(FONT_DATA[(ch - 32) * 7 + row]);
 }
 
 float get_glyph(vec2 uv, int ch) {

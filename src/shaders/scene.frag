@@ -98,7 +98,7 @@ float map(vec3 p) {
     p.xy *= rot;
 
     // Displace with noise (escalates with chaos clock)
-    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 3)
+    float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 2)
               * (0.15 + u_chaos * (1.0 + u_chaos_clock * 2.0));
 
     // Combine primitives
@@ -166,7 +166,8 @@ vec2 marchRay(Camera cam, vec2 uv) {
     float t = 0.0;
     float d;
     for (int i = 0; i < 48; i++) {
-        if (i >= 32 && u_chaos_clock < 0.3) break;
+        if (i >= 24 && u_chaos_clock < 0.15) break;
+        if (i >= 32 && u_chaos_clock < 0.5) break;
         vec3 p = cam.ro + rd * t;
         d = map(p);
         if (d < 0.01) return vec2(t, 1.0);

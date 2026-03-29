@@ -110,6 +110,36 @@ class TestSceneUniforms:
         assert uniforms["u_time"] == pytest.approx(2.5)
 
 
+class TestSceneUniformsTuple:
+    def test_tuple_length_matches_keys(self):
+        scene = Scene()
+        scene.update(1.0)
+        t = scene.get_uniforms_tuple()
+        assert len(t) == 7
+
+    def test_tuple_values_match_dict(self):
+        scene = Scene()
+        scene.update(2.5)
+        d = scene.get_uniforms()
+        t = scene.get_uniforms_tuple()
+        expected_order = [
+            "u_time",
+            "u_seed",
+            "u_chaos",
+            "u_chaos_clock",
+            "u_hue",
+            "u_rot_cos",
+            "u_rot_sin",
+        ]
+        for i, key in enumerate(expected_order):
+            assert t[i] == pytest.approx(d[key]), f"Mismatch at index {i} ({key})"
+
+    def test_tuple_values_are_floats(self):
+        scene = Scene()
+        for v in scene.get_uniforms_tuple():
+            assert isinstance(v, float)
+
+
 class TestSceneSerialization:
     def test_round_trip(self):
         scene = Scene()

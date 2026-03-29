@@ -21,6 +21,7 @@ from .scene import Scene
 WIDTH = 128
 HEIGHT = 128
 FLASH_FRAMES = 8
+NUM_RENDER_GROUPS = 3
 
 
 @dataclass
@@ -42,27 +43,45 @@ class WindowState:
     glitch_mode: Literal["black", "static", "freeze", ""] = ""
     col: int = 0
     row: int = 0
+    render_group: int = 0
     mutate_frames_remaining: int = 0
     flash_remaining: int = 0
     window: object | None = None
     renderer: Renderer | None = None
 
 
-def _make_uniforms(base: dict[str, float], ws: WindowState) -> dict[str, float]:
-    """Build per-window uniforms from base scene uniforms + window offsets."""
-    u = base.copy()
-    u["u_seed"] = ws.seed
-    u["u_hue"] = (u["u_hue"] + ws.hue_offset) % (2.0 * math.pi)
-    u["u_time"] = u["u_time"] * ws.speed
-    # Recompute rotation for per-window time/seed
-    rot_angle = u["u_time"] * 0.5 + u["u_seed"]
-    u["u_rot_cos"] = math.cos(rot_angle)
-    u["u_rot_sin"] = math.sin(rot_angle)
-    if ws.kind == "letter":
-        u["u_char"] = float(ord(ws.char))
-    if ws.flash_remaining > 0:
-        u["u_flash"] = ws.flash_remaining / FLASH_FRAMES
-    return u
+def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> tuple[float, ...]:
+    """Build scene uniform tuple from base tuple + per-window offsets.
+
+    Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
+    Output order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin, flash)
+    """
+    t = base[0] * ws.speed
+    rot_angle = t * 0.5 + ws.seed
+    hue = (base[4] + ws.hue_offset) % (2.0 * math.pi)
+    flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
+    return (
+        t,
+        ws.seed,
+        base[2],
+        base[3],
+        hue,
+        math.cos(rot_angle),
+        math.sin(rot_angle),
+        flash,
+    )
+
+
+def _make_glyph_values(base: tuple[float, ...], ws: WindowState) -> tuple[float, ...]:
+    """Build glyph uniform tuple from base tuple + per-window offsets.
+
+    Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
+    Output order: (t, seed, chaos_clock, hue, char, flash)
+    """
+    t = base[0] * ws.speed
+    hue = (base[4] + ws.hue_offset) % (2.0 * math.pi)
+    flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
+    return (t, ws.seed, base[3], hue, float(ord(ws.char)), flash)
 
 
 def _win_addr(win: object) -> int:
@@ -241,6 +260,7 @@ def run(
                     glfw.set_key_callback(ws.window, on_key)
                     glfw.set_mouse_button_callback(ws.window, on_mouse_button)
                     win_to_state[_win_addr(ws.window)] = ws
+                    ws.render_group = len(active) % NUM_RENDER_GROUPS
                     active.append(ws)
 
             # Elevate all windows after spawning completes
@@ -249,7 +269,9 @@ def run(
                     macos_always_on_top.ensure_on_top(active[0].window)
                 on_top_set = True
 
-            if any(glfw.window_should_close(ws.window) for ws in active if ws.window):
+            if frame_number % 30 == 0 and any(
+                glfw.window_should_close(ws.window) for ws in active if ws.window
+            ):
                 break
 
             scene.update(dt)
@@ -283,8 +305,9 @@ def run(
                 if ws.kind == "noise" and cc > 0.0 and random.random() < cc * 0.005:
                     respawn_list.append(idx)
 
-            # Process noise respawns
-            for idx in reversed(respawn_list):
+            # Process at most 1 noise respawn per frame to avoid stalls
+            if respawn_list:
+                idx = respawn_list[0]
                 ws = active[idx]
                 if ws.window and ws.renderer:
                     win_to_state.pop(_win_addr(ws.window), None)
@@ -312,24 +335,22 @@ def run(
                     glfw.set_key_callback(new_ws.window, on_key)
                     glfw.set_mouse_button_callback(new_ws.window, on_mouse_button)
                     win_to_state[_win_addr(new_ws.window)] = new_ws
+                new_ws.render_group = idx % NUM_RENDER_GROUPS
                 active[idx] = new_ws
 
             if profile:
                 _t_chaos = _time.perf_counter()
 
             # --- Render ---
-            base_uniforms = scene.get_uniforms()
+            base_tuple = scene.get_uniforms_tuple()
+            current_group = frame_number % NUM_RENDER_GROUPS
             for ws in active:
                 if not ws.window or not ws.renderer:
                     continue
 
-                # Frame-skip noise windows (render every other frame)
-                # but always render during a click flash
-                if (
-                    ws.kind == "noise"
-                    and ws.flash_remaining == 0
-                    and (frame_number + id(ws)) % 2 != 0
-                ):
+                # Round-robin render groups: each window renders every Nth frame
+                # Flash always renders immediately for click feedback
+                if ws.flash_remaining == 0 and ws.render_group != current_group:
                     continue
 
                 glfw.make_context_current(ws.window)
@@ -350,8 +371,11 @@ def run(
                     ws.glitch_frames_remaining = random.randint(5, 15)
                     ws.glitch_mode = random.choice(["black", "static", "freeze"])
 
-                uniforms = _make_uniforms(base_uniforms, ws)
-                ws.renderer.draw(uniforms)
+                if ws.kind == "letter":
+                    values = _make_glyph_values(base_tuple, ws)
+                else:
+                    values = _make_scene_values(base_tuple, ws)
+                ws.renderer.draw_fast(values)
                 glfw.swap_buffers(ws.window)
 
                 if ws.flash_remaining > 0:
