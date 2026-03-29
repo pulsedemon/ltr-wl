@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
+from typing import cast
 
 import moderngl
 import numpy as np
@@ -24,7 +25,7 @@ def load_preset(
     if data.ndim != 1:
         msg = f"Expected 1-D preset array, got {data.ndim}-D"
         raise ValueError(msg)
-    arr: npt.NDArray[np.float32] = data.astype(np.float32, copy=False)
+    arr = cast(npt.NDArray[np.float32], data.astype(np.float32, copy=False))
     if len(arr) < 4:
         msg = f"Preset array too short: expected >= 4 elements, got {len(arr)}"
         raise ValueError(msg)
@@ -45,7 +46,7 @@ def dump_framebuffer(
 ) -> None:
     raw = ctx.fbo.read(components=3)
     flat = np.frombuffer(raw, dtype=np.uint8)
-    pixels = flat.reshape((height, width, 3))  # type: ignore[reportUnknownMemberType]
+    pixels = flat.reshape((height, width, 3))
     # OpenGL reads bottom-to-top; flip vertically
-    flipped: np.ndarray[tuple[int, int, int], np.dtype[np.uint8]] = pixels[::-1].copy()  # type: ignore[reportUnknownMemberType]
+    flipped = pixels[::-1].copy()
     np.save(path, flipped)
