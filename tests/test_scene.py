@@ -198,3 +198,15 @@ class TestSceneSerialization:
         arr2 = np.array([1.0, 2.0, 0.5, 1.0, -1.0], dtype=np.float32)
         scene.from_array(arr2)
         assert scene.chaos_clock == 0.0
+
+    def test_from_array_rejects_nan(self):
+        scene = Scene()
+        arr = np.array([1.0, float("nan"), 0.5, 1.0], dtype=np.float32)
+        with pytest.raises(ValueError, match="non-finite"):
+            scene.from_array(arr)
+
+    def test_from_array_rejects_inf(self):
+        scene = Scene()
+        arr = np.array([1.0, 2.0, float("inf"), 1.0], dtype=np.float32)
+        with pytest.raises(ValueError, match="non-finite"):
+            scene.from_array(arr)

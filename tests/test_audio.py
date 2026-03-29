@@ -12,7 +12,7 @@ import numpy as np
 if "sounddevice" not in sys.modules:
     _mock_sd = ModuleType("sounddevice")
     _mock_sd.play = MagicMock()  # type: ignore[attr-defined]
-    _mock_sd.PortAudioError = type("PortAudioError", (OSError,), {})  # type: ignore[attr-defined]
+    _mock_sd.PortAudioError = type("PortAudioError", (Exception,), {})  # type: ignore[attr-defined]
     sys.modules["sounddevice"] = _mock_sd
 
 from src.audio import (
@@ -101,3 +101,28 @@ class TestPlayTone:
     def test_play_tone_handles_playback_error(self, _mock_play):  # type: ignore[reportUnknownParameterType]
         # Should not raise even if sd.play fails with PortAudioError
         play_tone(0, 0, 1)
+
+
+class TestPlayToneImportError:
+    def test_warns_once_when_sounddevice_missing(  # type: ignore[reportUnknownParameterType]
+        self,
+        capsys,  # type: ignore[reportUnknownParameterType]
+    ) -> None:
+        import src.audio as audio_mod
+
+        # Save original state
+        orig_warned = audio_mod._sd_import_warned  # type: ignore[reportPrivateUsage]
+        try:
+            audio_mod._sd_import_warned = False  # type: ignore[reportPrivateUsage]
+            # Temporarily make sounddevice import fail
+            with patch.dict(sys.modules, {"sounddevice": None}):
+                play_tone(0, 0, 1)
+                captured = capsys.readouterr()  # type: ignore[reportUnknownMemberType]
+                assert "sounddevice not installed" in captured.err  # type: ignore[reportUnknownMemberType]
+
+                # Second call should NOT warn again
+                play_tone(0, 0, 1)
+                captured2 = capsys.readouterr()  # type: ignore[reportUnknownMemberType]
+                assert "sounddevice not installed" not in captured2.err  # type: ignore[reportUnknownMemberType]
+        finally:
+            audio_mod._sd_import_warned = orig_warned  # type: ignore[reportPrivateUsage]

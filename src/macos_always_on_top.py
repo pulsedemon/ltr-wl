@@ -22,7 +22,14 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
             print("macos_always_on_top: objc library not found", file=sys.stderr)
             return
         objc = ctypes.cdll.LoadLibrary(objc_path)
+    except OSError as exc:
+        print(
+            f"macos_always_on_top: failed to load objc runtime: {exc}",
+            file=sys.stderr,
+        )
+        return
 
+    try:
         objc.objc_getClass.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = [ctypes.c_char_p]
 
@@ -38,7 +45,14 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
         )
 
         windows = objc.objc_msgSend(ns_app, objc.sel_registerName(b"windows"))
-        count: int = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+        count = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+
+        if not isinstance(count, int) or count < 0 or count > 10000:
+            print(
+                f"macos_always_on_top: unexpected window count: {count!r}",
+                file=sys.stderr,
+            )
+            return
 
         # setLevel: expects an NSInteger argument
         set_level_sel = objc.sel_registerName(b"setLevel:")
@@ -65,11 +79,11 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
             win = obj_at_fn(windows, obj_at_index_sel, i)
             set_level_fn(win, set_level_sel, ns_floating_window_level)
 
-    except Exception:
+    except (ctypes.ArgumentError, TypeError, ValueError, OSError) as exc:
         import traceback
 
         print(
-            "macos_always_on_top: failed to set window level:\n"
+            f"macos_always_on_top: error setting window levels: {exc}\n"
             + traceback.format_exc(),
             file=sys.stderr,
         )

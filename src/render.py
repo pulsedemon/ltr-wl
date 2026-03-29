@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import moderngl
 import numpy as np
@@ -11,26 +13,34 @@ SHADER_DIR = Path(__file__).parent / "shaders"
 
 _shader_cache: dict[str, str] = {}
 
-# Fixed uniform orders for tuple-based fast path
-# (must match _make_scene_values / _make_glyph_values in app.py)
-SCENE_UNIFORM_ORDER: tuple[str, ...] = (
-    "u_time",
-    "u_seed",
-    "u_chaos",
-    "u_chaos_clock",
-    "u_hue",
-    "u_rot_cos",
-    "u_rot_sin",
-    "u_flash",
-)
-GLYPH_UNIFORM_ORDER: tuple[str, ...] = (
-    "u_time",
-    "u_seed",
-    "u_chaos_clock",
-    "u_hue",
-    "u_char",
-    "u_flash",
-)
+
+class SceneUniforms(NamedTuple):
+    """Uniform values for the scene (noise) shader, in draw_fast order."""
+
+    u_time: float
+    u_seed: float
+    u_chaos: float
+    u_chaos_clock: float
+    u_hue: float
+    u_rot_cos: float
+    u_rot_sin: float
+    u_flash: float
+
+
+class GlyphUniforms(NamedTuple):
+    """Uniform values for the glyph (letter) shader, in draw_fast order."""
+
+    u_time: float
+    u_seed: float
+    u_chaos_clock: float
+    u_hue: float
+    u_char: float
+    u_flash: float
+
+
+# Derived from NamedTuple fields — stays in sync automatically
+SCENE_UNIFORM_ORDER: tuple[str, ...] = SceneUniforms._fields
+GLYPH_UNIFORM_ORDER: tuple[str, ...] = GlyphUniforms._fields
 
 # Pre-computed fullscreen quad vertices (avoids per-Renderer NumPy allocation)
 _QUAD_VERTICES: bytes = np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4").tobytes()
@@ -62,8 +72,9 @@ class Renderer:
         )
 
         # Fullscreen quad as triangle strip: (-1,-1), (1,-1), (-1,1), (1,1)
-        vbo = self.ctx.buffer(_QUAD_VERTICES)
-        self.vao = self.ctx.vertex_array(self.prog, [(vbo, "2f", "in_pos")])
+        self.vbo = self.ctx.buffer(_QUAD_VERTICES)
+        self.vao = self.ctx.vertex_array(self.prog, [(self.vbo, "2f", "in_pos")])
+        self._released = False
 
         # Cache uniform objects to avoid repeated program lookups
         self._uniform_cache: dict[str, moderngl.Uniform] = {}
@@ -102,6 +113,11 @@ class Renderer:
         self.vao.render(moderngl.TRIANGLE_STRIP)
 
     def release(self) -> None:
-        self.vao.release()
-        self.prog.release()
-        self.ctx.release()
+        if self._released:
+            return
+        self._released = True
+        for resource in (self.vao, self.vbo, self.prog, self.ctx):
+            try:
+                resource.release()
+            except Exception as exc:
+                print(f"Renderer.release: {exc}", file=sys.stderr)

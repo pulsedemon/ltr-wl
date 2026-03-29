@@ -66,5 +66,5 @@ def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     wave = synthesize_tone(freq, chaos)
     try:
         sd.play(wave, samplerate=SAMPLE_RATE)
-    except OSError as exc:
+    except Exception as exc:
         print(f"play_tone: audio device error: {exc}", file=sys.stderr)

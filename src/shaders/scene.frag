@@ -168,6 +168,7 @@ vec2 marchRay(Camera cam, vec2 uv) {
     vec3 rd = normalize(cam.fwd + uv.x * cam.right + uv.y * cam.up);
     float t = 0.0;
     float d;
+    // Adaptive step budget: fewer iterations when chaos is low (scene is simpler)
     for (int i = 0; i < 48; i++) {
         if (i >= 24 && u_chaos_clock < 0.15) break;
         if (i >= 32 && u_chaos_clock < 0.5) break;

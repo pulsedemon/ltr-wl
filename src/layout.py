@@ -7,7 +7,10 @@ from typing import NamedTuple
 
 
 class GridOrigin(NamedTuple):
-    """Origin and dimensions of the full-screen grid."""
+    """Origin and dimensions of the full-screen grid.
+
+    Invariant: cols >= 1 and rows >= 1 (enforced by _grid_origin factory).
+    """
 
     origin_x: int
     origin_y: int
@@ -38,7 +41,9 @@ WIDTH = 128
 HEIGHT = 128
 GAP = 16  # pixel gap between grid cells
 TILE = WIDTH + GAP
-JITTER = 15  # max random offset per window (< GAP to prevent cell overlap)
+# max random offset per window (< GAP, so jittered windows stay
+# within their cell stride)
+JITTER = 15
 
 
 def _grid_origin(

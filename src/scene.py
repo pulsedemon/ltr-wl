@@ -21,6 +21,8 @@ _UNIFORM_KEYS = (
 
 
 class Scene:
+    __slots__ = ("chaos", "chaos_clock", "hue", "seed", "t")
+
     def __init__(self) -> None:
         self.t: float = 0.0
         self.seed: float = random.uniform(0.0, 100.0)
@@ -33,7 +35,7 @@ class Scene:
         t = self.t
         self.chaos_clock = min(1.0, (t / CHAOS_RAMP_SECONDS) ** 0.5)
         self.seed += dt * 0.1
-        # 0.15 floor + 0.85 range = [0.15, 1.0]: shapes always have organic wobble
+        # 0.15 floor: SDF distortion even before chaos ramps; range [0.15, 1.0]
         self.chaos = 0.15 + (0.5 + 0.5 * math.sin(t * 0.7)) * self.chaos_clock * 0.85
         self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (2.0 * math.pi)
 
@@ -66,11 +68,15 @@ class Scene:
         if len(arr) < 4:
             msg = f"Expected preset array of length >= 4, got {len(arr)}"
             raise ValueError(msg)
-        self.t = float(arr[0])
-        self.seed = float(arr[1])
-        self.chaos = float(arr[2])
-        self.hue = float(arr[3])
-        if len(arr) > 4:
-            self.chaos_clock = max(0.0, min(1.0, float(arr[4])))
+        values = [float(arr[i]) for i in range(min(len(arr), 5))]
+        if not all(math.isfinite(v) for v in values):
+            msg = "Preset contains non-finite values (NaN or inf)"
+            raise ValueError(msg)
+        self.t = values[0]
+        self.seed = values[1]
+        self.chaos = values[2]
+        self.hue = values[3]
+        if len(values) > 4:
+            self.chaos_clock = max(0.0, min(1.0, values[4]))
         else:
             self.chaos_clock = 0.0

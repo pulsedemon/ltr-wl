@@ -53,7 +53,7 @@ class TestComputeLetterPositions:
             "ABCD", screen_x=0, screen_y=0, screen_w=400, screen_h=800
         )
         assert len(positions) == 4
-        assert positions[0][2] < positions[2][2]
+        assert positions[0].row < positions[2].row
 
     def test_respects_screen_offset(self):
         positions, _occupied = compute_letter_positions(

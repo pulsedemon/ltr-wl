@@ -9,20 +9,23 @@ import sys
 import time as _time
 from collections import deque
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import glfw
 import moderngl as _mgl
 import numpy as np
 
 from . import audio, io_npy, layout, macos_always_on_top
-from .render import Renderer
+from .render import GlyphUniforms, Renderer, SceneUniforms
 from .scene import Scene
+
+GlfwWindow = Any  # opaque handle from glfw.create_window()
 
 WIDTH = 128
 HEIGHT = 128
 FLASH_FRAMES = 8  # click-feedback flash duration in render ticks
-NUM_RENDER_GROUPS = 4  # round-robin; higher = less GPU work, choppier animation
+# round-robin; higher = fewer windows per frame, lower per-window FPS
+NUM_RENDER_GROUPS = 4
 
 
 @dataclass
@@ -41,50 +44,55 @@ class WindowState:
     drift_phase_x: float = 0.0
     drift_phase_y: float = 0.0
     glitch_frames_remaining: int = 0
-    glitch_mode: Literal["black", "static", "freeze", ""] = ""
+    glitch_mode: Literal["black", "static", "freeze"] | None = None
     col: int = 0
     row: int = 0
     render_group: int = 0
     mutate_frames_remaining: int = 0
     flash_remaining: int = 0
-    window: object | None = None
+    window: GlfwWindow | None = None
     renderer: Renderer | None = None
 
 
-def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> tuple[float, ...]:
+def _make_scene_values(base: tuple[float, ...], ws: WindowState) -> SceneUniforms:
     """Build scene uniform tuple from base tuple + per-window offsets.
 
     Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
     Note: rot_cos/rot_sin from base are discarded and recomputed
     per-window using the window's speed and seed.
-    Output order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin, flash)
     """
     t = base[0] * ws.speed
     rot_angle = t * 0.5 + ws.seed
     hue = (base[4] + ws.hue_offset) % (2.0 * math.pi)
     flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
-    return (
-        t,
-        ws.seed,
-        base[2],
-        base[3],
-        hue,
-        math.cos(rot_angle),
-        math.sin(rot_angle),
-        flash,
+    return SceneUniforms(
+        u_time=t,
+        u_seed=ws.seed,
+        u_chaos=base[2],
+        u_chaos_clock=base[3],
+        u_hue=hue,
+        u_rot_cos=math.cos(rot_angle),
+        u_rot_sin=math.sin(rot_angle),
+        u_flash=flash,
     )
 
 
-def _make_glyph_values(base: tuple[float, ...], ws: WindowState) -> tuple[float, ...]:
+def _make_glyph_values(base: tuple[float, ...], ws: WindowState) -> GlyphUniforms:
     """Build glyph uniform tuple from base tuple + per-window offsets.
 
     Base order: (t, seed, chaos, chaos_clock, hue, rot_cos, rot_sin)
-    Output order: (t, seed, chaos_clock, hue, char, flash)
     """
     t = base[0] * ws.speed
     hue = (base[4] + ws.hue_offset) % (2.0 * math.pi)
     flash = ws.flash_remaining / FLASH_FRAMES if ws.flash_remaining > 0 else 0.0
-    return (t, ws.seed, base[3], hue, float(ord(ws.char)), flash)
+    return GlyphUniforms(
+        u_time=t,
+        u_seed=ws.seed,
+        u_chaos_clock=base[3],
+        u_hue=hue,
+        u_char=float(ord(ws.char)),
+        u_flash=flash,
+    )
 
 
 def _win_addr(win: object) -> int:
@@ -94,6 +102,29 @@ def _win_addr(win: object) -> int:
         msg = "GLFW window handle is null"
         raise ValueError(msg)
     return addr
+
+
+def _handle_render_error(ws: WindowState) -> None:
+    """Release GPU resources and destroy the GLFW window after a render error."""
+    if ws.renderer:
+        try:
+            glfw.make_context_current(ws.window)
+            ws.renderer.release()
+        except Exception as exc:
+            print(
+                f"Render cleanup error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                file=sys.stderr,
+            )
+    ws.renderer = None
+    if ws.window:
+        try:
+            glfw.destroy_window(ws.window)
+        except Exception as exc:
+            print(
+                f"Window destroy error ({ws.kind} {ws.col},{ws.row}): {exc}",
+                file=sys.stderr,
+            )
+    ws.window = None
 
 
 def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) -> None:
@@ -131,7 +162,9 @@ def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) ->
             ws.flash_remaining -= 1
         return
 
+    # ~2% chance per unit chaos per render tick
     if cc > 0.0 and random.random() < cc * 0.02:
+        # 5-15 render ticks (~0.3-1s at 60fps / NUM_RENDER_GROUPS)
         ws.glitch_frames_remaining = random.randint(5, 15)
         ws.glitch_mode = random.choice(["black", "static", "freeze"])
 
@@ -173,7 +206,7 @@ def _make_window_state(
     )
 
 
-def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
+def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     """Create a GLFW window + renderer for the given WindowState.
 
     If *share* is provided, the new window shares the GL context's object
@@ -199,14 +232,16 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     except AttributeError:
         print(
             "_spawn_window: ModernGL internal API (_store.default_context) "
-            "not found — Renderer may bind to wrong GL context",
+            "not found — cannot isolate GL context",
             file=sys.stderr,
         )
+        glfw.destroy_window(win)
+        return False
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
     try:
         ws.renderer = Renderer(WIDTH, HEIGHT, frag=frag)
-    except (_mgl.Error, OSError, ValueError) as exc:
+    except Exception as exc:
         print(f"_spawn_window: {exc}", file=sys.stderr)
         glfw.destroy_window(win)
         return False
@@ -366,6 +401,7 @@ def run(
                     macos_always_on_top.ensure_on_top(active[0].window)
                 on_top_set = True
 
+            # Check for close requests every 30 frames to amortize OS query cost
             if frame_number % 30 == 0 and any(
                 glfw.window_should_close(ws.window) for ws in active if ws.window
             ):
@@ -414,7 +450,7 @@ def run(
                 ws.drift_phase_x = random.uniform(0.0, 2.0 * math.pi)
                 ws.drift_phase_y = random.uniform(0.0, 2.0 * math.pi)
                 ws.glitch_frames_remaining = 0
-                ws.glitch_mode = ""
+                ws.glitch_mode = None
                 if ws.window:
                     glfw.set_window_pos(ws.window, ws.x, ws.y)
 
@@ -437,14 +473,7 @@ def run(
                         f"{type(exc).__name__}: {exc}",
                         file=sys.stderr,
                     )
-                    if ws.renderer:
-                        try:
-                            glfw.make_context_current(ws.window)
-                            ws.renderer.release()
-                        except Exception:
-                            pass
-                    ws.renderer = None
-                    ws.window = None
+                    _handle_render_error(ws)
 
             # Render flashing windows from other groups (click feedback)
             for g in range(NUM_RENDER_GROUPS):
@@ -453,27 +482,21 @@ def run(
                 for ws in group_lists[g]:
                     if ws.flash_remaining > 0 and ws.window and ws.renderer:
                         try:
-                            _render_window(ws, base_tuple, cc)
+                            _render_window(ws, base_tuple, 0.0)
                         except (_mgl.Error, OSError) as exc:
                             print(
                                 f"Render error ({ws.kind} {ws.col},{ws.row}): "
                                 f"{type(exc).__name__}: {exc}",
                                 file=sys.stderr,
                             )
-                            if ws.renderer:
-                                try:
-                                    glfw.make_context_current(ws.window)
-                                    ws.renderer.release()
-                                except Exception:
-                                    pass
-                            ws.renderer = None
-                            ws.window = None
+                            _handle_render_error(ws)
 
             # --- FPS / profile ---
             frame_number += 1
             fps_frame_count += 1
-            if now - fps_timer >= 2.0:
-                fps = fps_frame_count / (now - fps_timer)
+            elapsed_fps = now - fps_timer
+            if elapsed_fps >= 2.0 and fps_frame_count > 0:
+                fps = fps_frame_count / elapsed_fps
                 print(
                     f"FPS: {fps:.1f}  frame: {1000.0 / fps:.1f}ms"
                     f"  windows: {len(active)}"
