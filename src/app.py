@@ -9,7 +9,7 @@ import sys
 import time as _time
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal, NewType
 
 import glfw
 import moderngl as _mgl
@@ -19,7 +19,7 @@ from . import audio, io_npy, layout, macos_always_on_top
 from .render import GlyphUniforms, Renderer, SceneUniforms
 from .scene import BaseUniforms, Scene
 
-GlfwWindow = Any  # opaque handle from glfw.create_window()
+GlfwWindow = NewType("GlfwWindow", object)
 
 WIDTH = 128
 HEIGHT = 128
