@@ -1,8 +1,18 @@
 """Tests for the audio synthesis module."""
 
-from unittest.mock import patch
+from __future__ import annotations
+
+import sys
+from types import ModuleType
+from unittest.mock import MagicMock, patch
 
 import numpy as np
+
+# Ensure a mock sounddevice module exists so tests work without PortAudio
+if "sounddevice" not in sys.modules:
+    _mock_sd = ModuleType("sounddevice")
+    _mock_sd.play = MagicMock()  # type: ignore[attr-defined]
+    sys.modules["sounddevice"] = _mock_sd
 
 from src.audio import (
     BASE_FREQ,
