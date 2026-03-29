@@ -8,7 +8,7 @@ import pytest
 
 
 @pytest.fixture()
-def mock_moderngl_ctx():
+def mock_moderngl_ctx() -> MagicMock:
     """A fake moderngl.Context for testing dump_framebuffer."""
     ctx = MagicMock()
     # 2x2 RGB framebuffer (bottom-to-top: row0=[red,green], row1=[blue,white])

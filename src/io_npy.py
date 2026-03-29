@@ -7,17 +7,16 @@ from pathlib import Path
 
 import moderngl
 import numpy as np
+import numpy.typing as npt
 
 
-def save_preset(
-    path: str | Path, state_array: np.ndarray[tuple[int], np.dtype[np.float32]]
-) -> None:
+def save_preset(path: str | Path, state_array: npt.NDArray[np.float32]) -> None:
     np.save(path, state_array)
 
 
 def load_preset(
     path: str | Path,
-) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
+) -> npt.NDArray[np.float32]:
     data = np.load(path, allow_pickle=False)
     if not isinstance(data, np.ndarray):
         msg = f"Expected ndarray in preset file, got {type(data).__name__}"
@@ -35,7 +34,7 @@ def load_preset(
             " extra values ignored",
             stacklevel=2,
         )
-    return arr  # type: ignore[return-value]
+    return arr
 
 
 def dump_framebuffer(

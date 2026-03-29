@@ -7,6 +7,7 @@ import random
 from typing import NamedTuple
 
 import numpy as np
+import numpy.typing as npt
 
 CHAOS_RAMP_SECONDS = 30.0  # chaos_clock reaches 1.0 here; sqrt ramp hits 50% at ~7.5s
 
@@ -63,13 +64,13 @@ class Scene:
             hue=self.hue,
         )
 
-    def to_array(self) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
+    def to_array(self) -> npt.NDArray[np.float32]:
         return np.array(
             [self.t, self.seed, self.chaos, self.hue, self.chaos_clock],
             dtype=np.float32,
         )
 
-    def from_array(self, arr: np.ndarray[tuple[int], np.dtype[np.float32]]) -> None:
+    def from_array(self, arr: npt.NDArray[np.float32]) -> None:
         """Restore state from a preset array (4 or 5 elements).
 
         Validates finiteness. t, seed, and hue are accumulated from

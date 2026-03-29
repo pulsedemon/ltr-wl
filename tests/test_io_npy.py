@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -72,7 +73,9 @@ class TestPresetRoundTrip:
 
 
 class TestDumpFramebuffer:
-    def test_writes_flipped_framebuffer(self, tmp_path: Path, mock_moderngl_ctx):
+    def test_writes_flipped_framebuffer(
+        self, tmp_path: Path, mock_moderngl_ctx: MagicMock
+    ) -> None:
         path = tmp_path / "frame.npy"
         dump_framebuffer(mock_moderngl_ctx, path, width=2, height=2)
 
@@ -85,6 +88,8 @@ class TestDumpFramebuffer:
         np.testing.assert_array_equal(pixels[1, 0], [255, 0, 0])
         np.testing.assert_array_equal(pixels[1, 1], [0, 255, 0])
 
-    def test_calls_fbo_read_with_3_components(self, tmp_path: Path, mock_moderngl_ctx):
+    def test_calls_fbo_read_with_3_components(
+        self, tmp_path: Path, mock_moderngl_ctx: MagicMock
+    ) -> None:
         dump_framebuffer(mock_moderngl_ctx, tmp_path / "frame.npy", width=2, height=2)
         mock_moderngl_ctx.fbo.read.assert_called_once_with(components=3)

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 
-def test_import_has_no_side_effects(monkeypatch):  # type: ignore[reportUnknownParameterType]
+def test_import_has_no_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_app = ModuleType("src.app")
     fake_app.run = MagicMock()
     fake_io = ModuleType("src.io_npy")
@@ -27,8 +27,8 @@ def test_import_has_no_side_effects(monkeypatch):  # type: ignore[reportUnknownP
 
 
 def test_main_invokes_run_with_parsed_args(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         sys,
         "argv",
@@ -49,8 +49,8 @@ def test_main_invokes_run_with_parsed_args(
 
 
 def test_main_exits_on_preset_load_failure(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(sys, "argv", ["npy", "HELLO", "--preset", "bad.npy"])
     sys.modules.pop("src.__main__", None)
 
@@ -71,8 +71,8 @@ def test_main_exits_on_preset_load_failure(
 
 
 def test_main_without_preset_passes_none(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(sys, "argv", ["npy", "HELLO"])
     sys.modules.pop("src.__main__", None)
 

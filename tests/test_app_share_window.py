@@ -8,8 +8,10 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
 
-def _load_app_module(monkeypatch):  # type: ignore[reportUnknownParameterType]
+
+def _load_app_module(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     fake_glfw = ModuleType("glfw")
     fake_moderngl = ModuleType("moderngl")
     fake_moderngl.Error = RuntimeError  # type: ignore[attr-defined]
@@ -30,8 +32,8 @@ def _make_ws(app_mod: Any, win: object) -> Any:
 
 
 def test_refresh_share_window_keeps_live_anchor(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app_mod = _load_app_module(monkeypatch)
     win = object()
     ws = _make_ws(app_mod, win)
@@ -42,8 +44,8 @@ def test_refresh_share_window_keeps_live_anchor(
 
 
 def test_refresh_share_window_reassigns_when_anchor_missing(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app_mod = _load_app_module(monkeypatch)
     dead_anchor = object()
     live_win = object()
@@ -55,8 +57,8 @@ def test_refresh_share_window_reassigns_when_anchor_missing(
 
 
 def test_refresh_share_window_returns_none_with_no_live_handles(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app_mod = _load_app_module(monkeypatch)
     ws = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
     ws.handle = None
@@ -67,8 +69,8 @@ def test_refresh_share_window_returns_none_with_no_live_handles(
 
 
 def test_occupied_noise_cells_excludes_letters_and_dead_windows(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app_mod = _load_app_module(monkeypatch)
     noise_live = _make_ws(app_mod, object())
     noise_live.col = 1
@@ -88,8 +90,8 @@ def test_occupied_noise_cells_excludes_letters_and_dead_windows(
 
 
 def test_pick_noise_respawn_position_avoids_other_noise_cells(
-    monkeypatch,  # type: ignore[reportUnknownParameterType]
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app_mod = _load_app_module(monkeypatch)
     moving = _make_ws(app_mod, object())
     moving.col = 0
