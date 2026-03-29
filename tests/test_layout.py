@@ -205,3 +205,38 @@ class TestRandomGridPosition:
             x, y, _col, _row = random_grid_position(100, 50, 800, 600)
             assert x >= 100 - JITTER
             assert y >= 50 - JITTER
+
+    def test_avoids_occupied_cells(self):
+        occupied = {(0, 0), (1, 0), (0, 1)}
+        for _ in range(100):
+            _, _, col, row = random_grid_position(
+                0, 0, 1920, 1080, occupied_cells=occupied
+            )
+            assert (col, row) not in occupied
+
+    def test_falls_back_when_all_occupied(self):
+        # With a tiny screen (1 cell), all cells are occupied
+        cols, rows = 1, 1
+        occupied = {(c, r) for c in range(cols) for r in range(rows)}
+        # Should still return a position without raising
+        result = random_grid_position(0, 0, TILE, TILE, occupied_cells=occupied)
+        assert len(result) == 4
+
+
+class TestLongTextOverflow:
+    def test_long_text_wraps_to_multiple_rows(self):
+        text = "A" * 100
+        positions, _occupied = compute_letter_positions(
+            text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
+        )
+        assert len(positions) == 100
+        rows_used = {p.row for p in positions}
+        assert len(rows_used) > 1
+
+    def test_long_text_no_crash(self):
+        text = "ABCDEFGHIJ" * 20  # 200 chars on a small screen
+        positions, occupied = compute_letter_positions(
+            text, screen_x=0, screen_y=0, screen_w=400, screen_h=400
+        )
+        assert len(positions) == 200
+        assert len(occupied) == 200

@@ -137,18 +137,33 @@ def compute_noise_positions(
 
 def grid_dimensions(screen_w: int, screen_h: int) -> tuple[int, int]:
     """Return (total_cols, total_rows) for the window grid."""
-    return max(1, screen_w // TILE), max(1, screen_h // TILE)
+    g = _grid_origin(0, 0, screen_w, screen_h)
+    return g.cols, g.rows
 
 
 def random_grid_position(
-    screen_x: int, screen_y: int, screen_w: int, screen_h: int
+    screen_x: int,
+    screen_y: int,
+    screen_w: int,
+    screen_h: int,
+    occupied_cells: set[tuple[int, int]] | None = None,
 ) -> NoisePosition:
-    """Return (x, y, col, row) for a random grid cell with jitter."""
+    """Return (x, y, col, row) for a random grid cell with jitter.
+
+    If *occupied_cells* is provided, avoids those cells (retries up to
+    cols*rows times). Falls back to any cell if all are occupied.
+    """
     origin_x, origin_y, cols, rows = _grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
-    col = random.randint(0, cols - 1)
-    row = random.randint(0, rows - 1)
+    max_attempts = cols * rows if occupied_cells else 1
+    col = 0
+    row = 0
+    for _ in range(max_attempts):
+        col = random.randint(0, cols - 1)
+        row = random.randint(0, rows - 1)
+        if not occupied_cells or (col, row) not in occupied_cells:
+            break
     x = origin_x + col * TILE + random.randint(-JITTER, JITTER)
     y = origin_y + row * TILE + random.randint(-JITTER, JITTER)
     return NoisePosition(x, y, col, row)

@@ -479,7 +479,9 @@ def run(
                 ws.seed = random.uniform(0.0, 100.0)
                 ws.hue_offset = random.uniform(0.0, math.tau)
                 ws.speed = random.uniform(0.5, 2.0)
-                ws.x, ws.y, ws.col, ws.row = layout.random_grid_position(sx, sy, sw, sh)
+                ws.x, ws.y, ws.col, ws.row = layout.random_grid_position(
+                    sx, sy, sw, sh, occupied_cells=occupied_cells
+                )
                 ws.drift_phase_x = random.uniform(0.0, math.tau)
                 ws.drift_phase_y = random.uniform(0.0, math.tau)
                 ws.glitch_frames_remaining = 0
