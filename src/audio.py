@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
-import sounddevice as sd  # type: ignore[import-untyped]
 
 SAMPLE_RATE = 44100
 DURATION = 0.18
@@ -48,6 +47,8 @@ def synthesize_tone(freq: float, chaos: float = 0.0) -> npt.NDArray[np.float32]:
 
 def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     """Synthesize and play a tone for the given grid position."""
+    import sounddevice as sd  # type: ignore[import-untyped]
+
     freq = grid_to_freq(col, row, total_rows)
     wave = synthesize_tone(freq, chaos)
     sd.play(wave, samplerate=SAMPLE_RATE)

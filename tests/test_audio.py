@@ -75,10 +75,10 @@ class TestSynthesizeTone:
 
 
 class TestPlayTone:
-    @patch("src.audio.sd.play")
-    def test_calls_sounddevice_play(self, mock_play):
+    @patch("sounddevice.play")
+    def test_calls_sounddevice_play(self, mock_play):  # type: ignore[reportUnknownParameterType]
         play_tone(5, 3, 8, chaos=0.2)
-        mock_play.assert_called_once()
+        mock_play.assert_called_once()  # type: ignore[reportUnknownMemberType]
         call_args = mock_play.call_args  # type: ignore[reportUnknownVariableType]
         assert isinstance(call_args[0][0], np.ndarray)
         assert call_args[1]["samplerate"] == SAMPLE_RATE
