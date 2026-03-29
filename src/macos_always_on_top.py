@@ -10,9 +10,9 @@ from __future__ import annotations
 import sys
 
 
-def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
+def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
     if sys.platform != "darwin":
-        return
+        return False
     try:
         import ctypes
         import ctypes.util
@@ -20,14 +20,14 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
         objc_path = ctypes.util.find_library("objc")
         if objc_path is None:
             print("macos_always_on_top: objc library not found", file=sys.stderr)
-            return
+            return False
         objc = ctypes.cdll.LoadLibrary(objc_path)
     except OSError as exc:
         print(
             f"macos_always_on_top: failed to load objc runtime: {exc}",
             file=sys.stderr,
         )
-        return
+        return False
 
     try:
         objc.objc_getClass.restype = ctypes.c_void_p
@@ -52,7 +52,7 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
                 f"macos_always_on_top: unexpected window count: {count!r}",
                 file=sys.stderr,
             )
-            return
+            return False
 
         # setLevel: expects an NSInteger argument
         set_level_sel = objc.sel_registerName(b"setLevel:")
@@ -87,3 +87,6 @@ def ensure_on_top(glfw_window: object) -> None:  # noqa: ARG001
             + traceback.format_exc(),
             file=sys.stderr,
         )
+        return False
+
+    return True

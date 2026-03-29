@@ -25,6 +25,7 @@ float hash(vec2 p) {
 // Chars 32 (space) through 90 (Z) = 59 slots × 7 rows = 413 entries.
 // Unmapped chars in the range have all-zero rows (render blank).
 // Chars outside 32-90 render as a solid filled block (see glyph_line fallback).
+// Defined: 0-9, A-Z, ! ? . , - ' : /  All others in range render blank.
 
 const uint FONT_DATA[413] = uint[413](
     0u, 0u, 0u, 0u, 0u, 0u, 0u, 4u, 4u, 4u, 4u, 4u, 0u, 4u,
@@ -137,6 +138,7 @@ void main() {
     vec3 base_color = hsv2rgb(vec3(u_hue / 6.2832, 0.9, 1.0));
 
     // Neon palette (thisisnotavirus-inspired)
+    // NOTE: palette duplicated in scene.frag -- GLSL has no #include; keep in sync
     vec3 neon_colors[5] = vec3[5](
         vec3(0.0, 1.0, 1.0),     // cyan
         vec3(1.0, 0.0, 1.0),     // magenta

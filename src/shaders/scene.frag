@@ -66,6 +66,7 @@ vec3 hsv2rgb(vec3 c) {
 }
 
 // --- Neon palette (thisisnotavirus-inspired) ---
+// NOTE: palette duplicated in glyph.frag -- GLSL has no #include; keep in sync
 
 vec3 neon_palette(float t) {
     // cyan, magenta, lime, gold, blue-violet
@@ -97,7 +98,8 @@ float map(vec3 p) {
     p.xz *= rot;
     p.xy *= rot;
 
-    // Displace with noise (escalates with chaos clock)
+    // FBM displacement: base 0.15 ensures visible distortion before chaos ramps;
+    // compound escalation via chaos * (1 + chaos_clock * 2)
     float n = fbm(p * 2.0 + vec3(s, t * 0.3, s * 0.7), 2)
               * (0.15 + u_chaos * (1.0 + u_chaos_clock * 2.0));
 
@@ -119,7 +121,7 @@ vec3 calcNormal(vec3 p) {
     ));
 }
 
-// --- Setup shared camera from screen UV ---
+// --- Setup orbiting camera ---
 
 struct Camera {
     vec3 ro;
@@ -289,6 +291,7 @@ void main() {
         Geometry geom = computeGeometry(cam, uv_center, t_hit);
 
         // Apply color 3x for chromatic aberration (cheap per call)
+        // Skip per-channel CA when offset < 1px at 128px -- saves 2 color evaluations
         if (ca < 0.008) {
             col = applyHitColor(geom, uv_center, v_uv, t_hit);
         } else {

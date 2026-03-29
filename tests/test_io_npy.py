@@ -44,6 +44,10 @@ class TestPresetRoundTrip:
         loaded = load_preset(path)
         assert loaded.dtype == np.float32
 
+    def test_load_nonexistent_raises(self, tmp_path: Path):
+        with pytest.raises(FileNotFoundError):
+            load_preset(tmp_path / "nonexistent.npy")
+
     def test_load_rejects_npz_file(self, tmp_path: Path):
         npz_path = tmp_path / "bad.npz"
         np.savez(npz_path, data=np.array([1.0, 2.0]))

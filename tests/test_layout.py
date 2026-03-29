@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 from src.layout import (
+    GAP,
+    HEIGHT,
+    JITTER,
     TILE,
+    WIDTH,
     assign_spawn_times,
     compute_letter_positions,
     compute_noise_positions,
     grid_dimensions,
     random_grid_position,
 )
-
-WIDTH = 128
-HEIGHT = 128
-GAP = 16
-JITTER = 15
 
 
 class TestComputeLetterPositions:

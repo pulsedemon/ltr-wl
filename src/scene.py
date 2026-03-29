@@ -7,7 +7,7 @@ import random
 
 import numpy as np
 
-CHAOS_RAMP_SECONDS = 30.0
+CHAOS_RAMP_SECONDS = 30.0  # chaos_clock reaches 1.0 here; sqrt ramp hits 50% at ~7.5s
 
 _UNIFORM_KEYS = (
     "u_time",
@@ -37,7 +37,7 @@ class Scene:
         self.seed += dt * 0.1
         # 0.15 floor: SDF distortion even before chaos ramps; range [0.15, 1.0]
         self.chaos = 0.15 + (0.5 + 0.5 * math.sin(t * 0.7)) * self.chaos_clock * 0.85
-        self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (2.0 * math.pi)
+        self.hue = (self.hue + dt * (0.4 + self.chaos_clock * 0.6)) % (math.tau)
 
     def get_uniforms(self) -> dict[str, float]:
         return dict(zip(_UNIFORM_KEYS, self.get_uniforms_tuple(), strict=True))

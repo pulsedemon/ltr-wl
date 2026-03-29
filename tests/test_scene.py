@@ -86,7 +86,7 @@ class TestSceneUpdate:
         # Advance enough for hue to wrap
         for _ in range(500):
             scene.update(0.1)
-        assert 0.0 <= float(scene.hue) < 2.0 * math.pi
+        assert 0.0 <= float(scene.hue) < math.tau
 
 
 class TestSceneUniforms:

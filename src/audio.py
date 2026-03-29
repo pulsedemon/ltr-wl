@@ -9,7 +9,7 @@ import numpy.typing as npt
 
 SAMPLE_RATE = 44100
 DURATION = 0.18
-BASE_FREQ = 130.81  # C3
+BASE_FREQ = 130.81  # C3 -- low base so upper octaves stay in comfortable hearing range
 
 _sd_import_warned: bool = False
 
@@ -66,5 +66,5 @@ def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     wave = synthesize_tone(freq, chaos)
     try:
         sd.play(wave, samplerate=SAMPLE_RATE)
-    except Exception as exc:
+    except (sd.PortAudioError, OSError) as exc:
         print(f"play_tone: audio device error: {exc}", file=sys.stderr)

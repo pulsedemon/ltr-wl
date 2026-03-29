@@ -71,7 +71,6 @@ class Renderer:
             fragment_shader=_load_shader(frag),
         )
 
-        # Fullscreen quad as triangle strip: (-1,-1), (1,-1), (-1,1), (1,1)
         self.vbo = self.ctx.buffer(_QUAD_VERTICES)
         self.vao = self.ctx.vertex_array(self.prog, [(self.vbo, "2f", "in_pos")])
         self._released = False
@@ -86,6 +85,7 @@ class Renderer:
         self.prog["u_resolution"].value = (float(width), float(height))
 
         # Build ordered uniform list for fast-path drawing
+        # Assumes exactly two shader types; new shaders need explicit mapping here
         order = GLYPH_UNIFORM_ORDER if frag == "glyph.frag" else SCENE_UNIFORM_ORDER
         self._ordered_uniforms: list[moderngl.Uniform] = []
         for n in order:
@@ -119,5 +119,5 @@ class Renderer:
         for resource in (self.vao, self.vbo, self.prog, self.ctx):
             try:
                 resource.release()
-            except Exception as exc:
+            except (moderngl.Error, OSError) as exc:
                 print(f"Renderer.release: {exc}", file=sys.stderr)
