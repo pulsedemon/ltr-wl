@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import moderngl
@@ -81,10 +80,8 @@ class Renderer:
             if n in self._uniform_cache:
                 self._ordered_uniforms.append(self._uniform_cache[n])
             else:
-                print(
-                    f"Warning: uniform {n!r} not found in {frag}",
-                    file=sys.stderr,
-                )
+                msg = f"Required uniform {n!r} not found in shader {frag!r}"
+                raise ValueError(msg)
 
     def draw(self, uniforms: dict[str, float]) -> None:
         self.ctx.clear(0.0, 0.0, 0.0)

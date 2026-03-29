@@ -175,3 +175,18 @@ class TestSceneSerialization:
         scene.from_array(old_arr)
         assert float(scene.t) == pytest.approx(5.0, abs=1e-5)
         assert float(scene.chaos_clock) == pytest.approx(0.0)
+
+    def test_from_array_rejects_short_array(self):
+        scene = Scene()
+        with pytest.raises(ValueError, match="length >= 4"):
+            scene.from_array(np.array([1.0, 2.0], dtype=np.float32))
+
+    def test_from_array_clamps_chaos_clock(self):
+        scene = Scene()
+        arr = np.array([1.0, 2.0, 0.5, 1.0, 5.0], dtype=np.float32)
+        scene.from_array(arr)
+        assert scene.chaos_clock == 1.0
+
+        arr2 = np.array([1.0, 2.0, 0.5, 1.0, -1.0], dtype=np.float32)
+        scene.from_array(arr2)
+        assert scene.chaos_clock == 0.0

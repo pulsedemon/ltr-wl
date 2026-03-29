@@ -63,9 +63,12 @@ class Scene:
         )
 
     def from_array(self, arr: np.ndarray[tuple[int], np.dtype[np.float32]]) -> None:
+        if len(arr) < 4:
+            msg = f"Expected preset array of length >= 4, got {len(arr)}"
+            raise ValueError(msg)
         self.t = float(arr[0])
         self.seed = float(arr[1])
         self.chaos = float(arr[2])
         self.hue = float(arr[3])
         if len(arr) > 4:
-            self.chaos_clock = float(arr[4])
+            self.chaos_clock = max(0.0, min(1.0, float(arr[4])))

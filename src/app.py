@@ -100,16 +100,23 @@ def _render_window(ws: WindowState, base_tuple: tuple[float, ...], cc: float) ->
     assert ws.renderer is not None
     glfw.make_context_current(ws.window)
 
+    # Mutation timer ticks on each render (regardless of glitch state)
+    if ws.kind == "letter" and ws.mutate_frames_remaining > 0:
+        ws.mutate_frames_remaining -= 1
+        if ws.mutate_frames_remaining == 0:
+            ws.char = ws.original_char
+
     # Glitch-out handling
     if ws.glitch_frames_remaining > 0:
         ws.glitch_frames_remaining -= 1
         if ws.glitch_mode == "black":
             ws.renderer.ctx.clear(0.0, 0.0, 0.0)
+            glfw.swap_buffers(ws.window)
         elif ws.glitch_mode == "static":
             g = random.random() * 0.5
             ws.renderer.ctx.clear(g, g, g)
-        # "freeze" = skip draw, keep last frame
-        glfw.swap_buffers(ws.window)
+            glfw.swap_buffers(ws.window)
+        # "freeze" = skip draw and swap, keeping the last displayed frame
         if ws.flash_remaining > 0:
             ws.flash_remaining -= 1
         return
@@ -170,6 +177,7 @@ def _spawn_window(ws: WindowState, share: object | None = None) -> bool:
     glfw.make_context_current(win)
     glfw.swap_interval(0)
 
+    # Reset ModernGL's cached default context so create_context() binds to this window
     _mgl._store.default_context = None  # type: ignore[attr-defined]
 
     frag = "glyph.frag" if ws.kind == "letter" else "scene.frag"
@@ -203,6 +211,10 @@ def run(
 
     # Screen dimensions
     monitor = glfw.get_primary_monitor()
+    if monitor is None:
+        glfw.terminate()
+        msg = "No primary monitor detected — cannot determine screen layout"
+        raise RuntimeError(msg)
     sx, sy, sw, sh = glfw.get_monitor_workarea(monitor)
 
     # --- Compute layout ---
@@ -252,7 +264,7 @@ def run(
             try:
                 io_npy.save_preset("preset.npy", scene.to_array())
             except OSError as exc:
-                print(f"Failed to save preset: {exc}")
+                print(f"Failed to save preset: {exc}", file=sys.stderr)
         elif key == glfw.KEY_F and active:
             ws0 = active[0]
             if ws0.window and ws0.renderer:
@@ -262,7 +274,7 @@ def run(
                         ws0.renderer.ctx, "frame.npy", WIDTH, HEIGHT
                     )
                 except OSError as exc:
-                    print(f"Failed to dump frame: {exc}")
+                    print(f"Failed to dump frame: {exc}", file=sys.stderr)
 
     def on_mouse_button(win: object, button: int, action: int, _mods: int) -> None:
         if button != glfw.MOUSE_BUTTON_LEFT or action != glfw.PRESS:
@@ -313,7 +325,10 @@ def run(
 
             # Elevate all windows after spawning completes
             if not on_top_set and not pending:
-                if active and active[0].window:
+                if not active:
+                    msg = "All window spawn attempts failed — check stderr for details"
+                    raise RuntimeError(msg)
+                if active[0].window:
                     macos_always_on_top.ensure_on_top(active[0].window)
                 on_top_set = True
 
@@ -340,15 +355,14 @@ def run(
                         dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
                         glfw.set_window_pos(ws.window, ws.x + int(dx), ws.y + int(dy))
 
-                    # Message mutation (letter windows only)
-                    if ws.kind == "letter":
-                        if ws.mutate_frames_remaining > 0:
-                            ws.mutate_frames_remaining -= 1
-                            if ws.mutate_frames_remaining == 0:
-                                ws.char = ws.original_char
-                        elif random.random() < cc * 0.01:
-                            ws.char = chr(random.randint(33, 90))
-                            ws.mutate_frames_remaining = random.randint(15, 30)
+                    # Message mutation trigger (countdown is in _render_window)
+                    if (
+                        ws.kind == "letter"
+                        and ws.mutate_frames_remaining == 0
+                        and random.random() < cc * 0.01
+                    ):
+                        ws.char = chr(random.randint(33, 90))
+                        ws.mutate_frames_remaining = random.randint(15, 30)
 
                     # Noise respawning
                     if ws.kind == "noise" and random.random() < cc * 0.005:
@@ -412,11 +426,15 @@ def run(
                 )
     finally:
         for ws in active:
-            if ws.window and ws.renderer:
+            if ws.renderer and ws.window:
                 try:
                     glfw.make_context_current(ws.window)
                     ws.renderer.release()
+                except Exception as exc:
+                    print(f"Cleanup error (renderer): {exc}", file=sys.stderr)
+            if ws.window:
+                try:
                     glfw.destroy_window(ws.window)
                 except Exception as exc:
-                    print(f"Cleanup error: {exc}", file=sys.stderr)
+                    print(f"Cleanup error (window): {exc}", file=sys.stderr)
         glfw.terminate()

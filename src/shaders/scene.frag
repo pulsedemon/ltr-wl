@@ -273,7 +273,7 @@ void main() {
     float t_hit = march_result.x;
     bool hit = march_result.y > 0.5;
 
-    // Chromatic aberration (escalates with chaos) ��� geometry once, color 3x
+    // Chromatic aberration (escalates with chaos) -- geometry once, color 3x
     float ca = 0.005 * (1.0 + u_chaos_clock * 6.0);
     vec2 ca_dir = vec2(cos(u_time * 2.1 + u_seed), sin(u_time * 1.7)) * ca;
 

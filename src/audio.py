@@ -11,6 +11,8 @@ SAMPLE_RATE = 44100
 DURATION = 0.18
 BASE_FREQ = 130.81  # C3
 
+_sd_import_warned: bool = False
+
 
 def grid_to_freq(col: int, row: int, total_rows: int) -> float:
     """Map grid (col, row) to a frequency in Hz.
@@ -49,9 +51,16 @@ def synthesize_tone(freq: float, chaos: float = 0.0) -> npt.NDArray[np.float32]:
 
 def play_tone(col: int, row: int, total_rows: int, chaos: float = 0.0) -> None:
     """Synthesize and play a tone for the given grid position."""
+    global _sd_import_warned
     try:
         import sounddevice as sd  # type: ignore[import-untyped]
     except ImportError:
+        if not _sd_import_warned:
+            print(
+                "play_tone: sounddevice not installed, audio disabled",
+                file=sys.stderr,
+            )
+            _sd_import_warned = True
         return
     freq = grid_to_freq(col, row, total_rows)
     wave = synthesize_tone(freq, chaos)
