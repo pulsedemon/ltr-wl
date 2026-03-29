@@ -90,25 +90,22 @@ def test_occupied_noise_cells_excludes_letters_and_dead_windows(
     assert occupied == {(1, 2)}
 
 
-def test_pick_noise_respawn_position_avoids_other_noise_cells(
+def test_pick_noise_respawn_position_uses_cached_free_cells(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app_mod = _load_app_module(monkeypatch)
     moving = _make_ws(app_mod, object())
-    moving.col = 0
-    moving.row = 0
-
-    other = _make_ws(app_mod, object())
-    other.col = 1
-    other.row = 0
+    moving.col = 2
+    moving.row = 1
 
     expected = app_mod.layout.GridPosition(0, 0, 0, 0)
-    random_grid_position = MagicMock(return_value=expected)
-    monkeypatch.setattr(app_mod.layout, "random_grid_position", random_grid_position)
+    position_for_cell = MagicMock(return_value=expected)
+    monkeypatch.setattr(app_mod, "_grid_position_for_cell", position_for_cell)
+    choice = MagicMock(return_value=(1, 0))
+    monkeypatch.setattr(app_mod.random, "choice", choice)
 
     pos = app_mod._pick_noise_respawn_position(
-        [moving, other],
-        {(0, 1)},
+        [(0, 1), (1, 0)],
         0,
         0,
         288,
@@ -117,13 +114,53 @@ def test_pick_noise_respawn_position_avoids_other_noise_cells(
     )
 
     assert pos == expected
-    random_grid_position.assert_called_once_with(
+    choice.assert_called_once_with([(0, 1), (1, 0), (2, 1)])
+    position_for_cell.assert_called_once_with(0, 0, 288, 288, (1, 0))
+
+
+def test_windows_for_chaos_update_includes_current_group_and_flashing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    current = _make_ws(app_mod, object())
+    flashing = _make_ws(app_mod, object())
+    flashing.flash_remaining = 3
+    idle = _make_ws(app_mod, object())
+    no_handle = app_mod._make_window_state("noise", 0, 0, 0, 0, 0.0)
+
+    result = app_mod._windows_for_chaos_update(
+        [[current, no_handle], [flashing], [idle], []],
         0,
-        0,
-        288,
-        288,
-        occupied_cells={(1, 0), (0, 1)},
     )
+
+    assert result == [current, flashing]
+
+
+def test_maybe_apply_drift_skips_unchanged_integer_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_mod = _load_app_module(monkeypatch)
+    set_window_pos = MagicMock()
+    monkeypatch.setattr(app_mod.glfw, "set_window_pos", set_window_pos, raising=False)
+
+    ws = _make_ws(app_mod, object())
+    ws.drift_offset_x = 2
+    ws.drift_offset_y = 1
+    ws.drift_next_update_at = 0.0
+    ws.drift_phase_x = 0.0
+    ws.drift_phase_y = 0.0
+    monkeypatch.setattr(app_mod.math, "sin", lambda _value: 1.0)
+    monkeypatch.setattr(app_mod.math, "cos", lambda _value: 0.5)
+
+    moved = app_mod._maybe_apply_drift(
+        ws,
+        chaos_clock=0.3,
+        t_now=0.0,
+        update_interval=1.0 / 30.0,
+    )
+
+    assert moved is False
+    set_window_pos.assert_not_called()
 
 
 # --- GlitchState tests ---

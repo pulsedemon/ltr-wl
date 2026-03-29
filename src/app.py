@@ -80,6 +80,9 @@ class WindowState:
     handle: WindowHandle | None = None
     win_addr: int = 0
     dead: bool = False
+    drift_offset_x: int = 0
+    drift_offset_y: int = 0
+    drift_next_update_at: float = 0.0
 
     def __post_init__(self) -> None:
         if self.kind == "letter" and len(self.char) != 1:
@@ -190,7 +193,51 @@ def _handle_render_error(ws: WindowState) -> None:
     ws.dead = True
 
 
-def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
+def _tick_window_state(ws: WindowState) -> bool:
+    """Advance transient render state.
+
+    Returns True when the current glitch mode should short-circuit drawing.
+    """
+    if ws.kind == "letter" and ws.mutate_frames_remaining > 0:
+        ws.mutate_frames_remaining -= 1
+        if ws.mutate_frames_remaining == 0:
+            ws.char = ws.original_char
+
+    if ws.glitch is None:
+        return False
+
+    glitch_mode = ws.glitch.mode
+    still_active = ws.glitch.tick()
+    if not still_active:
+        ws.glitch = None
+    return glitch_mode != "freeze"
+
+
+def _render_glitch_frame(ws: WindowState, *, tick: bool) -> bool:
+    """Render the current glitch frame; return True when rendering is complete."""
+    if ws.handle is None or ws.glitch is None:
+        return False
+    glitch_mode = ws.glitch.mode
+    should_swap = _tick_window_state(ws) if tick else glitch_mode != "freeze"
+    if glitch_mode == "black":
+        ws.handle.renderer.ctx.clear(0.0, 0.0, 0.0)
+        glfw.swap_buffers(ws.handle.window)
+    elif glitch_mode == "static":
+        g = random.random() * 0.5
+        ws.handle.renderer.ctx.clear(g, g, g)
+        glfw.swap_buffers(ws.handle.window)
+    else:
+        return not should_swap
+    return True
+
+
+def _render_window(
+    ws: WindowState,
+    base_tuple: BaseUniforms,
+    cc: float,
+    *,
+    advance_state: bool = True,
+) -> None:
     """Render one frame for a window, ticking mutation/glitch/flash timers.
 
     Callers should pre-filter windows where *ws.handle* is None for
@@ -202,28 +249,8 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
     h = ws.handle
     glfw.make_context_current(h.window)
 
-    # Mutation timer ticks on each render (regardless of glitch state).
-    # With render-group partitioning each window renders every
-    # NUM_RENDER_GROUPS frames, so countdowns advance per-render,
-    # not per-real-frame.
-    if ws.kind == "letter" and ws.mutate_frames_remaining > 0:
-        ws.mutate_frames_remaining -= 1
-        if ws.mutate_frames_remaining == 0:
-            ws.char = ws.original_char
-
     # Glitch-out handling
-    if ws.glitch is not None:
-        still_active = ws.glitch.tick()
-        if ws.glitch.mode == "black":
-            h.renderer.ctx.clear(0.0, 0.0, 0.0)
-            glfw.swap_buffers(h.window)
-        elif ws.glitch.mode == "static":
-            g = random.random() * 0.5
-            h.renderer.ctx.clear(g, g, g)
-            glfw.swap_buffers(h.window)
-        # "freeze" = skip draw and swap, keeping the last displayed frame
-        if not still_active:
-            ws.glitch = None
+    if ws.glitch is not None and _render_glitch_frame(ws, tick=advance_state):
         if ws.flash_remaining > 0:
             ws.flash_remaining -= 1
         return
@@ -247,10 +274,16 @@ def _render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None
         ws.flash_remaining -= 1
 
 
-def _try_render_window(ws: WindowState, base_tuple: BaseUniforms, cc: float) -> None:
+def _try_render_window(
+    ws: WindowState,
+    base_tuple: BaseUniforms,
+    cc: float,
+    *,
+    advance_state: bool = True,
+) -> None:
     """Render one window, catching and handling GPU errors."""
     try:
-        _render_window(ws, base_tuple, cc)
+        _render_window(ws, base_tuple, cc, advance_state=advance_state)
     except (_mgl.Error, OSError) as exc:
         print(
             f"Render error ({ws.kind} {ws.col},{ws.row}): {type(exc).__name__}: {exc}",
@@ -365,9 +398,53 @@ def _occupied_noise_cells(
     }
 
 
+def _add_free_cell(
+    free_cells: list[tuple[int, int]],
+    free_cell_index: dict[tuple[int, int], int],
+    cell: tuple[int, int],
+) -> None:
+    """Add a free cell if it is not already tracked."""
+    if cell in free_cell_index:
+        return
+    free_cell_index[cell] = len(free_cells)
+    free_cells.append(cell)
+
+
+def _remove_free_cell(
+    free_cells: list[tuple[int, int]],
+    free_cell_index: dict[tuple[int, int], int],
+    cell: tuple[int, int],
+) -> None:
+    """Remove a free cell in O(1) if present."""
+    idx = free_cell_index.pop(cell, None)
+    if idx is None:
+        return
+    last = free_cells.pop()
+    if idx == len(free_cells):
+        return
+    free_cells[idx] = last
+    free_cell_index[last] = idx
+
+
+def _grid_position_for_cell(
+    screen_x: int,
+    screen_y: int,
+    screen_w: int,
+    screen_h: int,
+    cell: tuple[int, int],
+) -> layout.GridPosition:
+    """Convert a grid cell to a jittered pixel position."""
+    origin_x, origin_y, _cols, _rows = layout._grid_origin(
+        screen_x, screen_y, screen_w, screen_h
+    )
+    col, row = cell
+    x = origin_x + col * layout.TILE + random.randint(-layout.JITTER, layout.JITTER)
+    y = origin_y + row * layout.TILE + random.randint(-layout.JITTER, layout.JITTER)
+    return layout.GridPosition(x, y, col, row)
+
+
 def _pick_noise_respawn_position(
-    active: list[WindowState],
-    letter_cells: set[tuple[int, int]],
+    free_cells: list[tuple[int, int]],
     screen_x: int,
     screen_y: int,
     screen_w: int,
@@ -375,15 +452,66 @@ def _pick_noise_respawn_position(
     *,
     window: WindowState,
 ) -> layout.GridPosition:
-    """Choose a respawn cell that avoids letters and other live noise windows."""
-    occupied = letter_cells | _occupied_noise_cells(active, exclude=window)
-    return layout.random_grid_position(
-        screen_x,
-        screen_y,
-        screen_w,
-        screen_h,
-        occupied_cells=occupied,
-    )
+    """Choose a respawn cell from cached free cells, allowing the current cell."""
+    choices = free_cells if free_cells else [(window.col, window.row)]
+    if free_cells:
+        cell = random.choice([*choices, (window.col, window.row)])
+    else:
+        cell = (window.col, window.row)
+    return _grid_position_for_cell(screen_x, screen_y, screen_w, screen_h, cell)
+
+
+def _windows_for_chaos_update(
+    group_lists: list[list[WindowState]],
+    current_group: int,
+) -> list[WindowState]:
+    """Return windows that need CPU-side chaos updates this frame."""
+    result = [ws for ws in group_lists[current_group] if ws.handle is not None]
+    for group_idx, group in enumerate(group_lists):
+        if group_idx == current_group:
+            continue
+        result.extend(
+            ws for ws in group if ws.flash_remaining > 0 and ws.handle is not None
+        )
+    return result
+
+
+def _maybe_apply_drift(
+    ws: WindowState,
+    *,
+    chaos_clock: float,
+    t_now: float,
+    update_interval: float,
+) -> bool:
+    """Apply drift only when the integer window position changes."""
+    if ws.handle is None:
+        return False
+    previous_offset = (ws.drift_offset_x, ws.drift_offset_y)
+    amp = chaos_clock * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
+    if amp < 1.0:
+        if ws.drift_offset_x == 0 and ws.drift_offset_y == 0:
+            return False
+        ws.drift_offset_x = 0
+        ws.drift_offset_y = 0
+    else:
+        if t_now < ws.drift_next_update_at:
+            return False
+        ws.drift_next_update_at = t_now + update_interval
+        ws.drift_offset_x = int(amp * math.sin(t_now * 1.3 + ws.drift_phase_x))
+        ws.drift_offset_y = int(amp * math.cos(t_now * 0.9 + ws.drift_phase_y))
+        if previous_offset == (ws.drift_offset_x, ws.drift_offset_y):
+            return False
+
+    try:
+        glfw.set_window_pos(
+            ws.handle.window,
+            ws.x + ws.drift_offset_x,
+            ws.y + ws.drift_offset_y,
+        )
+    except OSError as exc:
+        print(f"Chaos error ({ws.kind} {ws.col},{ws.row}): {exc}", file=sys.stderr)
+        return False
+    return True
 
 
 def run(
@@ -424,7 +552,7 @@ def run(
     noise_times, letter_times = layout.assign_spawn_times(
         len(noise_positions), len(letter_positions)
     )
-    _total_cols, total_rows = layout.grid_dimensions(sw, sh)
+    total_cols, total_rows = layout.grid_dimensions(sw, sh)
 
     # --- Build WindowState list ---
     pending_list: list[WindowState] = []
@@ -444,6 +572,14 @@ def run(
     active: list[WindowState] = []
     group_lists: list[list[WindowState]] = [[] for _ in range(NUM_RENDER_GROUPS)]
     share_window: GlfwWindow | None = None  # GL namespace donor for context sharing
+    all_noise_cells = {
+        (col, row)
+        for row in range(total_rows)
+        for col in range(total_cols)
+        if (col, row) not in letter_cells
+    }
+    free_noise_cells = list(all_noise_cells)
+    free_noise_index = {cell: idx for idx, cell in enumerate(free_noise_cells)}
 
     scene = Scene()
     if initial_state is not None:
@@ -540,6 +676,10 @@ def run(
                     ws.win_addr = _win_addr(ws.handle.window)
                     win_to_state[ws.win_addr] = ws
                     ws.render_group = len(active) % NUM_RENDER_GROUPS
+                    if ws.kind == "noise":
+                        _remove_free_cell(
+                            free_noise_cells, free_noise_index, (ws.col, ws.row)
+                        )
                     active.append(ws)
                     group_lists[ws.render_group].append(ws)
                 else:
@@ -577,57 +717,54 @@ def run(
             cc = float(scene.chaos_clock)
             t_now = float(scene.t)
 
+            current_group = frame_number % NUM_RENDER_GROUPS
+            moved_windows = 0
+            flashing_renders = 0
+            chaos_windows = 0
+
             # --- Chaos behaviors (skip entirely when chaos hasn't started) ---
-            respawn_idx: int | None = None
+            respawn_window: WindowState | None = None
             if cc > 0.0:
-                for idx, ws in enumerate(active):
-                    if ws.handle is None:
-                        continue
+                for ws in _windows_for_chaos_update(group_lists, current_group):
+                    chaos_windows += 1
+                    if _maybe_apply_drift(
+                        ws,
+                        chaos_clock=cc,
+                        t_now=t_now,
+                        update_interval=1.0 / 30.0,
+                    ):
+                        moved_windows += 1
 
-                    try:
-                        # Window drift (skip when amplitude < 1 pixel)
-                        amp = cc * 8.0 * (0.5 if ws.kind == "letter" else 1.0)
-                        if amp >= 1.0:
-                            dx = amp * math.sin(t_now * 1.3 + ws.drift_phase_x)
-                            dy = amp * math.cos(t_now * 0.9 + ws.drift_phase_y)
-                            glfw.set_window_pos(
-                                ws.handle.window, ws.x + int(dx), ws.y + int(dy)
-                            )
-
-                        # Message mutation trigger (countdown is in _render_window)
-                        if (
-                            ws.kind == "letter"
-                            and ws.mutate_frames_remaining == 0
-                            and random.random() < cc * 0.01
-                        ):
-                            ws.mutate_char(
-                                chr(random.randint(33, 90)),
-                                random.randint(15, 30),
-                            )
-
-                        # Noise respawning (at most 1 per frame to avoid stalls)
-                        if (
-                            respawn_idx is None
-                            and ws.kind == "noise"
-                            and random.random() < cc * 0.005
-                        ):
-                            respawn_idx = idx
-                    except OSError as exc:
-                        print(
-                            f"Chaos error ({ws.kind} {ws.col},{ws.row}): {exc}",
-                            file=sys.stderr,
+                    # Message mutation trigger (countdown is in _render_window)
+                    if (
+                        ws.kind == "letter"
+                        and ws.mutate_frames_remaining == 0
+                        and random.random() < cc * 0.01
+                    ):
+                        ws.mutate_char(
+                            chr(random.randint(33, 90)),
+                            random.randint(15, 30),
                         )
 
+                    # Noise respawning (at most 1 per frame to avoid stalls)
+                    if (
+                        respawn_window is None
+                        and ws.kind == "noise"
+                        and random.random() < cc * 0.005
+                    ):
+                        respawn_window = ws
+
             # Reuse the existing window/renderer — just mutate parameters
-            if respawn_idx is not None:
-                ws = active[respawn_idx]
+            if respawn_window is not None:
+                ws = respawn_window
+                old_cell = (ws.col, ws.row)
+                _add_free_cell(free_noise_cells, free_noise_index, old_cell)
                 ws.respawn(
                     seed=random.uniform(0.0, 100.0),
                     hue_offset=random.uniform(0.0, math.tau),
                     speed=random.uniform(0.5, 2.0),
                     position=_pick_noise_respawn_position(
-                        active,
-                        letter_cells,
+                        free_noise_cells,
                         sx,
                         sy,
                         sw,
@@ -637,6 +774,10 @@ def run(
                     drift_phase_x=random.uniform(0.0, math.tau),
                     drift_phase_y=random.uniform(0.0, math.tau),
                 )
+                _remove_free_cell(free_noise_cells, free_noise_index, (ws.col, ws.row))
+                ws.drift_offset_x = 0
+                ws.drift_offset_y = 0
+                ws.drift_next_update_at = 0.0
                 if ws.handle:
                     try:
                         glfw.set_window_pos(ws.handle.window, ws.x, ws.y)
@@ -651,7 +792,6 @@ def run(
 
             # --- Render ---
             base_tuple = scene.get_uniforms_tuple()
-            current_group = frame_number % NUM_RENDER_GROUPS
 
             # Iterate only the current render group + any flashing windows
             for ws in group_lists[current_group]:
@@ -665,13 +805,18 @@ def run(
                     continue
                 for ws in group_lists[g]:
                     if ws.flash_remaining > 0 and ws.handle is not None:
-                        _try_render_window(ws, base_tuple, 0.0)
+                        flashing_renders += 1
+                        _try_render_window(ws, base_tuple, 0.0, advance_state=False)
 
             # --- Clean up dead windows ---
             if any(ws.dead for ws in active):
                 for ws in active:
                     if ws.dead and ws.win_addr in win_to_state:
                         del win_to_state[ws.win_addr]
+                    if ws.dead and ws.kind == "noise":
+                        _add_free_cell(
+                            free_noise_cells, free_noise_index, (ws.col, ws.row)
+                        )
                 active = [ws for ws in active if not ws.dead]
                 group_lists = [[ws for ws in gl if not ws.dead] for gl in group_lists]
                 share_window = _refresh_share_window(active, share_window)
@@ -696,6 +841,9 @@ def run(
                     f"  poll={(_t_poll - _t0) * 1000:.1f}ms"
                     f"  chaos={(_t_chaos - _t_poll) * 1000:.1f}ms"
                     f"  render={(_t_render - _t_chaos) * 1000:.1f}ms"
+                    f"  chaos_windows={chaos_windows}"
+                    f"  moved={moved_windows}"
+                    f"  flash_renders={flashing_renders}"
                 )
     finally:
         for ws in active:
