@@ -1,4 +1,4 @@
-"""Tests for src.io_npy — file I/O with .npy format."""
+"""Tests for ltr_wl.io_npy — file I/O with .npy format."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from src.io_npy import dump_framebuffer, load_preset, save_preset
+from ltr_wl.io_npy import dump_framebuffer, load_preset, save_preset
 
 
 class TestPresetRoundTrip:

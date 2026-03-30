@@ -19,11 +19,14 @@ dev = [
 ]
 
 [project.scripts]
-ltr-wl = "src.__main__:main"
+ltr-wl = "ltr_wl.__main__:main"
 
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["ltr_wl*"]
 
 # --- Ruff (linting + formatting) ---
 
@@ -75,17 +78,17 @@ reportMissingParameterType = "warning"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=src --cov-report=term --cov-report=html --cov-fail-under=70"
+addopts = "--cov=ltr_wl --cov-report=term --cov-report=html --cov-fail-under=70"
 
 [tool.coverage.run]
-source = ["src"]
+source = ["ltr_wl"]
 omit = [
     "tests/*",
     "*/__pycache__/*",
-    "src/app.py",
-    "src/render.py",
-    "src/macos_always_on_top.py",
-    "src/__main__.py",
+    "ltr_wl/app.py",
+    "ltr_wl/render.py",
+    "ltr_wl/macos_always_on_top.py",
+    "ltr_wl/__main__.py",
 ]
 
 [tool.coverage.report]

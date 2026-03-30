@@ -23,7 +23,7 @@ ltr-wl "YOUR MESSAGE" --profile              # Enable per-frame timing
 Or run as a module:
 
 ```bash
-python -m src "HELLO WORLD"
+python -m ltr_wl "HELLO WORLD"
 ```
 
 ### Controls

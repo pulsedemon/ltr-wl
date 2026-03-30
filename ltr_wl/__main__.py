@@ -1,4 +1,4 @@
-"""Entry point: python -m src "YOUR MESSAGE" """
+"""Entry point: python -m ltr_wl "YOUR MESSAGE" """
 
 from __future__ import annotations
 

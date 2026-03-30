@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from src import macos_always_on_top
+from ltr_wl import macos_always_on_top
 
 
 def test_fallback_enabled_defaults_off(monkeypatch) -> None:

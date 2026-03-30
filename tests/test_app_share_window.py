@@ -1,4 +1,4 @@
-"""Tests for share-window reassignment logic in src.app."""
+"""Tests for share-window reassignment logic in ltr_wl.app."""
 
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ def _load_app_module(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setitem(sys.modules, "glfw", fake_glfw)
     monkeypatch.setitem(sys.modules, "moderngl", fake_moderngl)
 
-    sys.modules.pop("src.render", None)
-    sys.modules.pop("src.app", None)
+    sys.modules.pop("ltr_wl.render", None)
+    sys.modules.pop("ltr_wl.app", None)
 
-    return importlib.import_module("src.app")
+    return importlib.import_module("ltr_wl.app")
 
 
 def _make_ws(app_mod: Any, win: object) -> Any:

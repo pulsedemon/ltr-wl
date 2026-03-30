@@ -1,4 +1,4 @@
-"""Tests for src.scene — pure NumPy logic, no GPU needed."""
+"""Tests for ltr_wl.scene — pure NumPy logic, no GPU needed."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from src.scene import BaseUniforms, Scene
+from ltr_wl.scene import BaseUniforms, Scene
 
 
 class TestSceneInit:

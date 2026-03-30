@@ -15,7 +15,7 @@ if "sounddevice" not in sys.modules:
     _mock_sd.PortAudioError = type("PortAudioError", (Exception,), {})  # type: ignore[attr-defined]
     sys.modules["sounddevice"] = _mock_sd
 
-from src.audio import (
+from ltr_wl.audio import (
     BASE_FREQ,
     DURATION,
     SAMPLE_RATE,
@@ -108,7 +108,7 @@ class TestPlayToneImportError:
         self,
         capsys,  # type: ignore[reportUnknownParameterType]
     ) -> None:
-        import src.audio as audio_mod
+        import ltr_wl.audio as audio_mod
 
         # Save original state
         orig_warned = audio_mod._sd_import_warned  # type: ignore[reportPrivateUsage]

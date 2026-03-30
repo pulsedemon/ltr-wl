@@ -1,4 +1,4 @@
-"""Tests for src.layout — pure-math layout computation."""
+"""Tests for ltr_wl.layout — pure-math layout computation."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from src.layout import (
+from ltr_wl.layout import (
     GAP,
     HEIGHT,
     JITTER,
