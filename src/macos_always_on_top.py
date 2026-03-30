@@ -1,21 +1,35 @@
-"""macOS fallback to ensure the window stays above all others.
+"""macOS fallback to keep all application windows above other apps.
 
 Uses ctypes to call into the Objective-C runtime and set
-NSWindow.level = NSFloatingWindowLevel.  No-op on other platforms.
+NSWindow.level = NSFloatingWindowLevel on every NSApplication window.
+The *glfw_window* parameter is accepted for API compatibility but unused.
 """
+
+from __future__ import annotations
 
 import sys
 
 
-def ensure_on_top(glfw_window) -> None:
+def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
     if sys.platform != "darwin":
-        return
+        return False
     try:
         import ctypes
         import ctypes.util
 
-        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        objc_path = ctypes.util.find_library("objc")
+        if objc_path is None:
+            print("macos_always_on_top: objc library not found", file=sys.stderr)
+            return False
+        objc = ctypes.cdll.LoadLibrary(objc_path)
+    except OSError as exc:
+        print(
+            f"macos_always_on_top: failed to load objc runtime: {exc}",
+            file=sys.stderr,
+        )
+        return False
 
+    try:
         objc.objc_getClass.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = [ctypes.c_char_p]
 
@@ -25,34 +39,57 @@ def ensure_on_top(glfw_window) -> None:
         objc.objc_msgSend.restype = ctypes.c_void_p
         objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 
-        NSApp = objc.objc_msgSend(
+        ns_app = objc.objc_msgSend(
             objc.objc_getClass(b"NSApplication"),
             objc.sel_registerName(b"sharedApplication"),
         )
 
-        windows = objc.objc_msgSend(NSApp, objc.sel_registerName(b"windows"))
-        count = objc.objc_msgSend(windows, objc.sel_registerName(b"count"))
+        windows = objc.objc_msgSend(ns_app, objc.sel_registerName(b"windows"))
+        # -[NSArray count] returns NSUInteger, not a pointer — use a
+        # dedicated CFUNCTYPE so 0 comes back as ``0`` instead of ``None``.
+        _count_type = ctypes.CFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p)
+        count = _count_type(objc.objc_msgSend)(windows, objc.sel_registerName(b"count"))
+
+        if not isinstance(count, int) or count < 0 or count > 10000:
+            print(
+                f"macos_always_on_top: unexpected window count: {count!r}",
+                file=sys.stderr,
+            )
+            return False
 
         # setLevel: expects an NSInteger argument
         set_level_sel = objc.sel_registerName(b"setLevel:")
-        NSFloatingWindowLevel = 3
+        ns_floating_window_level = 3  # CGWindowLevelForKey(kCGFloatingWindowLevelKey)
+        obj_at_index_sel = objc.sel_registerName(b"objectAtIndex:")
 
-        set_level = objc.objc_msgSend
-        set_level.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
-        set_level.restype = None
+        # Create distinct CFUNCTYPE callables so argtypes don't alias
+        _obj_at_type = ctypes.CFUNCTYPE(
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+        )
+        _set_level_type = ctypes.CFUNCTYPE(
+            None,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_long,
+        )
+        obj_at_fn = _obj_at_type(("objc_msgSend", objc))
+        set_level_fn = _set_level_type(("objc_msgSend", objc))
 
         for i in range(count):
-            obj_at = objc.objc_msgSend
-            obj_at.argtypes = [
-                ctypes.c_void_p,
-                ctypes.c_void_p,
-                ctypes.c_ulong,
-            ]
-            obj_at.restype = ctypes.c_void_p
-            win = obj_at(
-                windows, objc.sel_registerName(b"objectAtIndex:"), i
-            )
-            set_level(win, set_level_sel, NSFloatingWindowLevel)
+            win = obj_at_fn(windows, obj_at_index_sel, i)
+            set_level_fn(win, set_level_sel, ns_floating_window_level)
 
-    except Exception:
-        pass  # best-effort; GLFW_FLOATING should already work
+    except (ctypes.ArgumentError, TypeError, ValueError, OSError) as exc:
+        import traceback
+
+        print(
+            f"macos_always_on_top: error setting window levels: {exc}\n"
+            + traceback.format_exc(),
+            file=sys.stderr,
+        )
+        return False
+
+    return True

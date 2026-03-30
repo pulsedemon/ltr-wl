@@ -1,21 +1,52 @@
 """Save/load presets and framebuffer dumps as .npy files."""
 
+from __future__ import annotations
+
+import warnings
 from pathlib import Path
+from typing import cast
 
+import moderngl
 import numpy as np
+import numpy.typing as npt
 
 
-def save_preset(path: str | Path, state_array: np.ndarray) -> None:
+def save_preset(path: str | Path, state_array: npt.NDArray[np.float32]) -> None:
     np.save(path, state_array)
 
 
-def load_preset(path: str | Path) -> np.ndarray:
-    return np.load(path)
+def load_preset(
+    path: str | Path,
+) -> npt.NDArray[np.float32]:
+    data = np.load(path, allow_pickle=False)
+    if not isinstance(data, np.ndarray):
+        msg = f"Expected ndarray in preset file, got {type(data).__name__}"
+        raise TypeError(msg)
+    if data.ndim != 1:
+        msg = f"Expected 1-D preset array, got {data.ndim}-D"
+        raise ValueError(msg)
+    arr = cast(npt.NDArray[np.float32], data.astype(np.float32, copy=False))
+    if len(arr) < 4:
+        msg = f"Preset array too short: expected >= 4 elements, got {len(arr)}"
+        raise ValueError(msg)
+    if len(arr) > 5:
+        warnings.warn(
+            f"Preset array has {len(arr)} elements (expected 4 or 5);"
+            " extra values ignored",
+            stacklevel=2,
+        )
+    return arr[:5]
 
 
-def dump_framebuffer(ctx, path: str | Path, width: int = 128, height: int = 128) -> None:
+def dump_framebuffer(
+    ctx: moderngl.Context,
+    path: str | Path,
+    width: int = 128,
+    height: int = 128,
+) -> None:
     raw = ctx.fbo.read(components=3)
-    pixels = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 3))
+    flat = np.frombuffer(raw, dtype=np.uint8)
+    pixels = flat.reshape((height, width, 3))
     # OpenGL reads bottom-to-top; flip vertically
-    pixels = pixels[::-1].copy()
-    np.save(path, pixels)
+    flipped = pixels[::-1].copy()
+    np.save(path, flipped)

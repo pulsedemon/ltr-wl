@@ -1,13 +1,94 @@
 [project]
 name = "npy"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "glfw",
-    "moderngl",
-    "numpy",
+    "glfw==2.10.0",
+    "moderngl==5.12.0",
+    "numpy==2.4.4",
+    "sounddevice==0.5.5",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "ruff==0.15.8",
+    "pyright==1.1.408",
+    "pytest==9.0.2",
+    "pytest-cov==7.1.0",
+    "pre-commit==4.5.1",
+]
+
+[project.scripts]
+npy = "src.__main__:main"
 
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
+
+# --- Ruff (linting + formatting) ---
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "A",    # flake8-builtins
+    "SIM",  # flake8-simplify
+    "ANN",  # flake8-annotations
+    "RET",  # flake8-return
+    "ARG",  # flake8-unused-arguments
+    "PTH",  # flake8-use-pathlib
+    "RUF",  # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN"]
+"**/conftest.py" = ["ANN"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+# --- Pyright (type checking) ---
+
+[tool.pyright]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+stubPath = "typestubs"
+reportMissingTypeStubs = "warning"
+reportUnknownMemberType = false
+reportUnknownParameterType = "warning"
+reportUnknownArgumentType = "warning"
+reportAttributeAccessIssue = "warning"
+reportMissingParameterType = "warning"
+
+# --- Pytest ---
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=src --cov-report=term --cov-report=html --cov-fail-under=70"
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "tests/*",
+    "*/__pycache__/*",
+    "src/app.py",
+    "src/render.py",
+    "src/macos_always_on_top.py",
+    "src/__main__.py",
+]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
+exclude_lines = ["if __name__", "pragma: no cover", "if TYPE_CHECKING"]
