@@ -4,9 +4,15 @@ A GPU-accelerated "glitchy TV wall" that displays text messages across a grid of
 
 Built with GLFW + ModernGL + NumPy.
 
-## Installation
+## Requirements
 
-Requires Python 3.11+.
+- Python 3.11+
+- GPU with OpenGL 3.3+ support
+- [PortAudio](http://www.portaudio.com/) for audio (optional — the app runs fine without it)
+  - macOS: `brew install portaudio`
+  - Linux: `apt install libportaudio2`
+
+## Installation
 
 ```bash
 pip install -e .
@@ -85,3 +91,12 @@ pytest                # Test with 70% coverage threshold
 ```
 
 Pre-commit hooks run ruff automatically on commit.
+
+## Notes
+
+- Text is uppercased. The font covers 0-9, A-Z, and common punctuation (`! ? . , - ' : /`). Other characters render as filled blocks.
+- On macOS, set `LTR_WL_MACOS_ALWAYS_ON_TOP=1` to force windows above other apps (uses the Cocoa `NSWindow.setLevel` API via ctypes).
+
+## License
+
+[MIT](LICENSE)

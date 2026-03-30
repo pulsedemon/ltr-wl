@@ -1,8 +1,7 @@
-"""macOS fallback to keep all application windows above other apps.
+"""macOS opt-in to keep all application windows above other apps.
 
 Uses ctypes to call into the Objective-C runtime and set
 NSWindow.level = NSFloatingWindowLevel on every NSApplication window.
-The *glfw_window* parameter is accepted for API compatibility but unused.
 """
 
 from __future__ import annotations
@@ -12,12 +11,16 @@ import sys
 
 
 def fallback_enabled() -> bool:
-    """Return whether the macOS Objective-C fallback is explicitly enabled."""
-    value = os.environ.get("NPY_MACOS_ALWAYS_ON_TOP_FALLBACK", "")
+    """Return whether macOS always-on-top mode is explicitly enabled."""
+    value = os.environ.get("LTR_WL_MACOS_ALWAYS_ON_TOP", "")
     return value.lower() in {"1", "true", "yes", "on"}
 
 
 def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
+    """Raise all application windows above other apps.
+
+    The *glfw_window* parameter is accepted for API compatibility but unused.
+    """
     if sys.platform != "darwin" or not fallback_enabled():
         return False
     try:

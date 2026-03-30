@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import sys
+
+import setproctitle
 
 from . import io_npy
-from .app import run
+from .app import APP_NAME, run
 
 
 def main() -> None:
+    try:
+        setproctitle.setproctitle(APP_NAME)
+    except (OSError, TypeError) as exc:
+        print(f"Warning: could not set process title: {exc}", file=sys.stderr)
     parser = argparse.ArgumentParser(description="Glitchy TV wall")
     parser.add_argument("text", type=str, help="message to display across the TV grid")
     parser.add_argument("--preset", type=str, help="path to a .npy preset file")
