@@ -193,12 +193,16 @@ void main() {
     float vig = 1.0 - (0.3 + u_chaos_clock * 0.15) * length(uv - 0.5);
     col *= vig;
 
-    // White flash at high chaos
+    // Bright glitch flash at high chaos (palette-aware, not white)
     if (u_chaos_clock > 0.7) {
         float flash = hash(vec2(floor(t * 60.0), 0.0));
-        if (flash < 0.03) col = vec3(1.0);
+        if (flash < 0.03) {
+            float flash_hue = fract(u_hue / 6.2832 + hash(vec2(floor(t * 30.0), 1.0)));
+            col = hsv2rgb(vec3(flash_hue, 0.6, 1.0));
+        }
     }
 
-    col = mix(col, vec3(1.0), u_flash);
+    vec3 flash_col = hsv2rgb(vec3(fract(u_hue / 6.2832), 0.5, 1.0));
+    col = mix(col, flash_col, u_flash);
     frag_color = vec4(col, 1.0);
 }

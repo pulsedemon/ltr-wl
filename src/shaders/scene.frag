@@ -319,12 +319,16 @@ void main() {
     float scanline = 1.0 - scan_intensity * step(0.5, fract(v_uv.y * u_resolution.y * 0.5));
     col *= scanline;
 
-    // White flash at high chaos
+    // Bright glitch flash at high chaos (palette-aware, not white)
     if (u_chaos_clock > 0.7) {
         float flash = hash(vec3(floor(u_time * 60.0), 0.0, 0.0));
-        if (flash < 0.03) col = vec3(1.0);
+        if (flash < 0.03) {
+            float flash_hue = fract(u_hue / 6.2832 + hash(vec3(floor(u_time * 30.0), 1.0, 0.0)));
+            col = hsv2rgb(vec3(flash_hue, 0.6, 1.0));
+        }
     }
 
-    col = mix(col, vec3(1.0), u_flash);
+    vec3 flash_col = hsv2rgb(vec3(fract(u_hue / 6.2832), 0.5, 1.0));
+    col = mix(col, flash_col, u_flash);
     frag_color = vec4(col, 1.0);
 }
