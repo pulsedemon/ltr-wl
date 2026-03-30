@@ -9,7 +9,15 @@ from typing import NamedTuple
 import moderngl
 import numpy as np
 
-SHADER_DIR = Path(__file__).parent / "shaders"
+
+def _get_shader_dir() -> Path:
+    """Resolve shader directory, supporting PyInstaller frozen builds."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "ltr_wl" / "shaders"
+    return Path(__file__).parent / "shaders"
+
+
+SHADER_DIR = _get_shader_dir()
 
 _shader_cache: dict[str, str] = {}
 
