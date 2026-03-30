@@ -13,7 +13,7 @@ import sys
 
 def fallback_enabled() -> bool:
     """Return whether the macOS Objective-C fallback is explicitly enabled."""
-    value = os.environ.get("NPY_MACOS_ALWAYS_ON_TOP_FALLBACK", "")
+    value = os.environ.get("LTR_WL_MACOS_ALWAYS_ON_TOP", "")
     return value.lower() in {"1", "true", "yes", "on"}
 
 

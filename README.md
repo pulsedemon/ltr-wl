@@ -9,6 +9,8 @@ Built with GLFW + ModernGL + NumPy.
 - Python 3.11+
 - GPU with OpenGL 3.3+ support
 - [PortAudio](http://www.portaudio.com/) for audio (optional — the app runs fine without it)
+  - macOS: `brew install portaudio`
+  - Linux: `apt install libportaudio2`
 
 ## Installation
 
@@ -93,7 +95,7 @@ Pre-commit hooks run ruff automatically on commit.
 ## Notes
 
 - Text is uppercased and limited to printable ASCII (space through `Z`). Characters outside this range render as filled blocks.
-- On macOS, set `NPY_MACOS_ALWAYS_ON_TOP_FALLBACK=1` to force windows above other apps (uses a private Cocoa API).
+- On macOS, set `LTR_WL_MACOS_ALWAYS_ON_TOP=1` to force windows above other apps (uses a private Cocoa API).
 
 ## License
 
