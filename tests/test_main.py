@@ -87,6 +87,22 @@ def test_main_without_preset_passes_none(
     run.assert_called_once_with("HELLO", None, profile=False)
 
 
+def test_main_calls_setproctitle_with_app_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["npy", "HELLO"])
+    mock_setproctitle = MagicMock()
+    monkeypatch.setattr(setproctitle, "setproctitle", mock_setproctitle)
+    sys.modules.pop("ltr_wl.__main__", None)
+
+    main_mod = importlib.import_module("ltr_wl.__main__")
+    monkeypatch.setattr(main_mod, "run", MagicMock())
+
+    main_mod.main()
+
+    mock_setproctitle.assert_called_once_with("thisisnotavirus")
+
+
 @pytest.mark.parametrize(
     "exc",
     [OSError("boom"), TypeError("bad type")],

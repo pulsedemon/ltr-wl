@@ -2,7 +2,6 @@
 
 Uses ctypes to call into the Objective-C runtime and set
 NSWindow.level = NSFloatingWindowLevel on every NSApplication window.
-The *glfw_window* parameter is accepted for API compatibility but unused.
 """
 
 from __future__ import annotations
@@ -18,6 +17,10 @@ def fallback_enabled() -> bool:
 
 
 def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
+    """Raise all application windows above other apps.
+
+    The *glfw_window* parameter is accepted for API compatibility but unused.
+    """
     if sys.platform != "darwin" or not fallback_enabled():
         return False
     try:

@@ -130,12 +130,13 @@ class WindowState:
 def _set_macos_menu_bar_name(name: str) -> None:
     """Set the macOS application menu bar name to *name*.
 
-    Overwrites the top-level submenu title and replaces occurrences of
-    'python'/'Python' in individual menu item titles.  Must be called
-    after GLFW has created its first window (which triggers menu bar
-    creation).  On non-macOS platforms, returns silently.  If the
-    Objective-C runtime cannot be loaded, logs a warning to stderr and
-    returns.  Logs warnings to stderr if Cocoa calls fail.
+    Overwrites the application submenu title (index 0) and replaces the
+    first occurrence of 'python' or 'Python' in each item title within
+    that submenu.  Must be called after GLFW has created its first window
+    (which triggers menu bar creation).  On non-macOS platforms, returns
+    silently.  If the Objective-C runtime cannot be loaded, logs a warning
+    to stderr and returns.  Logs a warning if the runtime loads but Cocoa
+    calls fail; includes a full traceback for runtime-phase errors.
     """
     if sys.platform != "darwin":
         return
@@ -168,7 +169,7 @@ def _set_macos_menu_bar_name(name: str) -> None:
         _msg_utf8 = ctypes.CFUNCTYPE(ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p)(
             ("objc_msgSend", objc)
         )
-    except OSError as exc:
+    except (OSError, AttributeError) as exc:
         print(
             f"_set_macos_menu_bar_name: failed to load objc runtime: {exc}",
             file=sys.stderr,
@@ -775,7 +776,13 @@ def run(
                     assert ws.handle is not None
                     if share_window is None:
                         share_window = ws.handle.window
-                        _set_macos_menu_bar_name(APP_NAME)
+                        try:
+                            _set_macos_menu_bar_name(APP_NAME)
+                        except Exception as exc:
+                            print(
+                                f"Warning: failed to set menu bar name: {exc}",
+                                file=sys.stderr,
+                            )
                     glfw.set_key_callback(ws.handle.window, on_key)
                     glfw.set_mouse_button_callback(ws.handle.window, on_mouse_button)
                     ws.win_addr = _win_addr(ws.handle.window)

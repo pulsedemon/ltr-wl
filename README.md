@@ -94,7 +94,7 @@ Pre-commit hooks run ruff automatically on commit.
 
 ## Notes
 
-- Text is uppercased; supported characters are space through `Z`. Characters outside this range render as filled blocks.
+- Text is uppercased. The font covers 0-9, A-Z, and common punctuation (`! ? . , - ' : /`). Other characters render as filled blocks.
 - On macOS, set `LTR_WL_MACOS_ALWAYS_ON_TOP=1` to force windows above other apps (uses the Cocoa `NSWindow.setLevel` API via ctypes).
 
 ## License
