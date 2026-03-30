@@ -14,7 +14,7 @@ from .app import APP_NAME, run
 def main() -> None:
     try:
         setproctitle.setproctitle(APP_NAME)
-    except Exception as exc:
+    except (OSError, TypeError) as exc:
         print(f"Warning: could not set process title: {exc}", file=sys.stderr)
     parser = argparse.ArgumentParser(description="Glitchy TV wall")
     parser.add_argument("text", type=str, help="message to display across the TV grid")

@@ -12,7 +12,7 @@ import sys
 
 
 def fallback_enabled() -> bool:
-    """Return whether the macOS Objective-C fallback is explicitly enabled."""
+    """Return whether macOS always-on-top mode is explicitly enabled."""
     value = os.environ.get("LTR_WL_MACOS_ALWAYS_ON_TOP", "")
     return value.lower() in {"1", "true", "yes", "on"}
 

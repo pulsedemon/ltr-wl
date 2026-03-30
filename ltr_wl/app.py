@@ -133,13 +133,15 @@ def _set_macos_menu_bar_name(name: str) -> None:
     Overwrites the top-level submenu title and replaces occurrences of
     'python'/'Python' in individual menu item titles.  Must be called
     after GLFW has created its first window (which triggers menu bar
-    creation).  Silently does nothing on non-macOS platforms, if the
-    Objective-C runtime cannot be loaded, or if any Cocoa call fails.
+    creation).  Returns without effect on non-macOS platforms or if the
+    Objective-C runtime cannot be found.  Logs warnings to stderr if
+    Cocoa calls fail.
     """
     if sys.platform != "darwin":
         return
     objc_path = ctypes.util.find_library("objc")
     if objc_path is None:
+        print("_set_macos_menu_bar_name: objc library not found", file=sys.stderr)
         return
     try:
         objc = ctypes.cdll.LoadLibrary(objc_path)

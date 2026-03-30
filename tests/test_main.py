@@ -8,6 +8,7 @@ from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
+import setproctitle
 
 
 def test_import_has_no_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -84,3 +85,23 @@ def test_main_without_preset_passes_none(
     main_mod.main()
 
     run.assert_called_once_with("HELLO", None, profile=False)
+
+
+def test_main_continues_when_setproctitle_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["npy", "HELLO"])
+    monkeypatch.setattr(
+        setproctitle, "setproctitle", MagicMock(side_effect=OSError("boom"))
+    )
+    sys.modules.pop("ltr_wl.__main__", None)
+
+    main_mod = importlib.import_module("ltr_wl.__main__")
+    run = MagicMock()
+    monkeypatch.setattr(main_mod, "run", run)
+
+    main_mod.main()
+
+    run.assert_called_once_with("HELLO", None, profile=False)
+    assert "could not set process title" in capsys.readouterr().err
