@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 import math
 import random
 import sys
@@ -22,6 +23,7 @@ from .scene import BaseUniforms, Scene
 
 GlfwWindow = NewType("GlfwWindow", object)
 
+APP_NAME = "thisisnotavirus"
 WIDTH = 128
 HEIGHT = 128
 FLASH_FRAMES = 8  # click-feedback flash duration in render ticks
@@ -123,6 +125,93 @@ class WindowState:
         self.drift_phase_x = drift_phase_x
         self.drift_phase_y = drift_phase_y
         self.glitch = None
+
+
+def _set_macos_menu_bar_name(name: str) -> None:
+    """Replace 'python' with *name* in the macOS menu bar.
+
+    Must be called after GLFW has created its first window (which triggers
+    menu bar creation).  Silently does nothing on non-macOS platforms.
+    """
+    if sys.platform != "darwin":
+        return
+    objc_path = ctypes.util.find_library("objc")
+    if objc_path is None:
+        return
+    try:
+        objc = ctypes.cdll.LoadLibrary(objc_path)
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+
+        _msg = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            ("objc_msgSend", objc)
+        )
+        _msg_ptr = ctypes.CFUNCTYPE(
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p
+        )(("objc_msgSend", objc))
+        _msg_long = ctypes.CFUNCTYPE(
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long
+        )(("objc_msgSend", objc))
+        _msg_count = ctypes.CFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p)(
+            ("objc_msgSend", objc)
+        )
+        _msg_char_p = ctypes.CFUNCTYPE(
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p
+        )(("objc_msgSend", objc))
+        _msg_utf8 = ctypes.CFUNCTYPE(ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p)(
+            ("objc_msgSend", objc)
+        )
+
+        sel = objc.sel_registerName
+
+        def _nsstring(s: str) -> ctypes.c_void_p:
+            return ctypes.c_void_p(
+                _msg_char_p(
+                    objc.objc_getClass(b"NSString"),
+                    sel(b"stringWithUTF8String:"),
+                    s.encode(),
+                )
+            )
+
+        ns_app = _msg(objc.objc_getClass(b"NSApplication"), sel(b"sharedApplication"))
+        main_menu = _msg(ns_app, sel(b"mainMenu"))
+        if not main_menu:
+            return
+        app_item = _msg_long(main_menu, sel(b"itemAtIndex:"), 0)
+        if not app_item:
+            return
+        app_menu = _msg(app_item, sel(b"submenu"))
+        if not app_menu:
+            return
+
+        # Rename the submenu title (the bold name in the menu bar)
+        _msg_ptr(app_menu, sel(b"setTitle:"), _nsstring(name))
+
+        # Rename individual items ("About python" → "About thisisnotavirus", etc.)
+        count = _msg_count(app_menu, sel(b"numberOfItems"))
+        for i in range(count):
+            item = _msg_long(app_menu, sel(b"itemAtIndex:"), i)
+            if not item:
+                continue
+            title_ns = _msg(item, sel(b"title"))
+            if not title_ns:
+                continue
+            raw = _msg_utf8(title_ns, sel(b"UTF8String"))
+            if raw is None:
+                continue
+            old_title = raw.decode("utf-8")
+            for proc_name in ("python", "Python"):
+                if proc_name in old_title:
+                    _msg_ptr(
+                        item,
+                        sel(b"setTitle:"),
+                        _nsstring(old_title.replace(proc_name, name)),
+                    )
+                    break
+    except (OSError, ctypes.ArgumentError, TypeError, ValueError):
+        pass
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
@@ -327,7 +416,7 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     Each window still creates its own ModernGL context, shader program,
     and buffer objects.
     """
-    win = GlfwWindow(glfw.create_window(WIDTH, HEIGHT, "npy", None, share))
+    win = GlfwWindow(glfw.create_window(WIDTH, HEIGHT, "thisisnotavirus", None, share))
     if not win:
         print(
             f"_spawn_window: glfw.create_window failed for {ws.kind!r}"
@@ -655,6 +744,7 @@ def run(
                     assert ws.handle is not None
                     if share_window is None:
                         share_window = ws.handle.window
+                        _set_macos_menu_bar_name(APP_NAME)
                     glfw.set_key_callback(ws.handle.window, on_key)
                     glfw.set_mouse_button_callback(ws.handle.window, on_mouse_button)
                     ws.win_addr = _win_addr(ws.handle.window)
