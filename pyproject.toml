@@ -1,5 +1,5 @@
 [project]
-name = "npy"
+name = "ltr-wl"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
@@ -19,7 +19,7 @@ dev = [
 ]
 
 [project.scripts]
-npy = "src.__main__:main"
+ltr-wl = "src.__main__:main"
 
 [build-system]
 requires = ["setuptools"]

@@ -1,4 +1,4 @@
-# npy
+# ltr-wl
 
 A GPU-accelerated "glitchy TV wall" that displays text messages across a grid of 128x128 pixel windows. Each window renders ray-marched 3D psychedelic scenes or bitmap characters with CRT-style glitch effects. A chaos clock progressively escalates distortion over 30 seconds, driving chromatic aberration, scanline artifacts, window drift, and character mutation toward full sensory overload.
 
@@ -15,9 +15,9 @@ pip install -e .
 ## Usage
 
 ```bash
-npy "HELLO WORLD"
-npy "YOUR MESSAGE" --preset preset.npy    # Load saved animation state
-npy "YOUR MESSAGE" --profile              # Enable per-frame timing
+ltr-wl "HELLO WORLD"
+ltr-wl "YOUR MESSAGE" --preset preset.npy    # Load saved animation state
+ltr-wl "YOUR MESSAGE" --profile              # Enable per-frame timing
 ```
 
 Or run as a module:
