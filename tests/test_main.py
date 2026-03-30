@@ -12,6 +12,7 @@ import pytest
 
 def test_import_has_no_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_app = ModuleType("ltr_wl.app")
+    fake_app.APP_NAME = "thisisnotavirus"  # type: ignore[attr-defined]
     fake_app.run = MagicMock()  # type: ignore[attr-defined]
     fake_io = ModuleType("ltr_wl.io_npy")
     fake_io.load_preset = MagicMock()  # type: ignore[attr-defined]

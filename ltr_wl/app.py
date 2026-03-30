@@ -128,10 +128,13 @@ class WindowState:
 
 
 def _set_macos_menu_bar_name(name: str) -> None:
-    """Replace 'python' with *name* in the macOS menu bar.
+    """Set the macOS application menu bar name to *name*.
 
-    Must be called after GLFW has created its first window (which triggers
-    menu bar creation).  Silently does nothing on non-macOS platforms.
+    Overwrites the top-level submenu title and replaces occurrences of
+    'python'/'Python' in individual menu item titles.  Must be called
+    after GLFW has created its first window (which triggers menu bar
+    creation).  Silently does nothing on non-macOS platforms, if the
+    Objective-C runtime cannot be loaded, or if any Cocoa call fails.
     """
     if sys.platform != "darwin":
         return
@@ -163,7 +166,14 @@ def _set_macos_menu_bar_name(name: str) -> None:
         _msg_utf8 = ctypes.CFUNCTYPE(ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p)(
             ("objc_msgSend", objc)
         )
+    except OSError as exc:
+        print(
+            f"_set_macos_menu_bar_name: failed to load objc runtime: {exc}",
+            file=sys.stderr,
+        )
+        return
 
+    try:
         sel = objc.sel_registerName
 
         def _nsstring(s: str) -> ctypes.c_void_p:
@@ -178,18 +188,30 @@ def _set_macos_menu_bar_name(name: str) -> None:
         ns_app = _msg(objc.objc_getClass(b"NSApplication"), sel(b"sharedApplication"))
         main_menu = _msg(ns_app, sel(b"mainMenu"))
         if not main_menu:
+            print(
+                "_set_macos_menu_bar_name: no mainMenu",
+                file=sys.stderr,
+            )
             return
         app_item = _msg_long(main_menu, sel(b"itemAtIndex:"), 0)
         if not app_item:
+            print(
+                "_set_macos_menu_bar_name: no item at index 0",
+                file=sys.stderr,
+            )
             return
         app_menu = _msg(app_item, sel(b"submenu"))
         if not app_menu:
+            print(
+                "_set_macos_menu_bar_name: no submenu",
+                file=sys.stderr,
+            )
             return
 
         # Rename the submenu title (the bold name in the menu bar)
         _msg_ptr(app_menu, sel(b"setTitle:"), _nsstring(name))
 
-        # Rename individual items ("About python" → "About thisisnotavirus", etc.)
+        # Rename individual items ("About python" → "About <name>", etc.)
         count = _msg_count(app_menu, sel(b"numberOfItems"))
         for i in range(count):
             item = _msg_long(app_menu, sel(b"itemAtIndex:"), i)
@@ -210,8 +232,14 @@ def _set_macos_menu_bar_name(name: str) -> None:
                         _nsstring(old_title.replace(proc_name, name)),
                     )
                     break
-    except (OSError, ctypes.ArgumentError, TypeError, ValueError):
-        pass
+    except (ctypes.ArgumentError, TypeError, ValueError, OSError) as exc:
+        import traceback
+
+        print(
+            f"_set_macos_menu_bar_name: error renaming menu items: {exc}\n"
+            + traceback.format_exc(),
+            file=sys.stderr,
+        )
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:
@@ -416,7 +444,7 @@ def _spawn_window(ws: WindowState, share: GlfwWindow | None = None) -> bool:
     Each window still creates its own ModernGL context, shader program,
     and buffer objects.
     """
-    win = GlfwWindow(glfw.create_window(WIDTH, HEIGHT, "thisisnotavirus", None, share))
+    win = GlfwWindow(glfw.create_window(WIDTH, HEIGHT, APP_NAME, None, share))
     if not win:
         print(
             f"_spawn_window: glfw.create_window failed for {ws.kind!r}"

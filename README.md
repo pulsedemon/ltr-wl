@@ -95,7 +95,7 @@ Pre-commit hooks run ruff automatically on commit.
 ## Notes
 
 - Text is uppercased and limited to printable ASCII (space through `Z`). Characters outside this range render as filled blocks.
-- On macOS, set `LTR_WL_MACOS_ALWAYS_ON_TOP=1` to force windows above other apps (uses a private Cocoa API).
+- On macOS, set `LTR_WL_MACOS_ALWAYS_ON_TOP=1` to force windows above other apps (uses the Cocoa `NSWindow.setLevel` API via ctypes).
 
 ## License
 
