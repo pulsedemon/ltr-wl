@@ -74,6 +74,13 @@ def _grid_origin(
     return GridOrigin(origin_x, origin_y, cols, rows)
 
 
+def grid_origin(
+    screen_x: int, screen_y: int, screen_w: int, screen_h: int
+) -> GridOrigin:
+    """Public wrapper around the grid-origin calculation."""
+    return _grid_origin(screen_x, screen_y, screen_w, screen_h)
+
+
 def compute_letter_positions(
     text: str,
     screen_x: int,

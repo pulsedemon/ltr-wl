@@ -382,22 +382,6 @@ def _refresh_share_window(
     return None
 
 
-def _occupied_noise_cells(
-    active: list[WindowState],
-    *,
-    exclude: WindowState | None = None,
-) -> set[tuple[int, int]]:
-    """Return the set of live noise cells, optionally excluding one window."""
-    return {
-        (ws.col, ws.row)
-        for ws in active
-        if ws is not exclude
-        and ws.kind == "noise"
-        and ws.handle is not None
-        and not ws.dead
-    }
-
-
 def _add_free_cell(
     free_cells: list[tuple[int, int]],
     free_cell_index: dict[tuple[int, int], int],
@@ -434,7 +418,7 @@ def _grid_position_for_cell(
     cell: tuple[int, int],
 ) -> layout.GridPosition:
     """Convert a grid cell to a jittered pixel position."""
-    origin_x, origin_y, _cols, _rows = layout._grid_origin(
+    origin_x, origin_y, _cols, _rows = layout.grid_origin(
         screen_x, screen_y, screen_w, screen_h
     )
     col, row = cell

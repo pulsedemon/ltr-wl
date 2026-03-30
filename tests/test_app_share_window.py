@@ -69,27 +69,6 @@ def test_refresh_share_window_returns_none_with_no_live_handles(
     assert share is None
 
 
-def test_occupied_noise_cells_excludes_letters_and_dead_windows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app_mod = _load_app_module(monkeypatch)
-    noise_live = _make_ws(app_mod, object())
-    noise_live.col = 1
-    noise_live.row = 2
-
-    noise_dead = _make_ws(app_mod, object())
-    noise_dead.col = 3
-    noise_dead.row = 4
-    noise_dead.dead = True
-
-    letter = app_mod._make_window_state("letter", 0, 0, 5, 6, 0.0, char="A")
-    letter.handle = app_mod.WindowHandle(window=object(), renderer=object())
-
-    occupied = app_mod._occupied_noise_cells([noise_live, noise_dead, letter])
-
-    assert occupied == {(1, 2)}
-
-
 def test_pick_noise_respawn_position_uses_cached_free_cells(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -149,8 +128,15 @@ def test_maybe_apply_drift_skips_unchanged_integer_position(
     ws.drift_next_update_at = 0.0
     ws.drift_phase_x = 0.0
     ws.drift_phase_y = 0.0
-    monkeypatch.setattr(app_mod.math, "sin", lambda _value: 1.0)
-    monkeypatch.setattr(app_mod.math, "cos", lambda _value: 0.5)
+
+    def _sin(_value: float) -> float:
+        return 1.0
+
+    def _cos(_value: float) -> float:
+        return 0.5
+
+    monkeypatch.setattr(app_mod.math, "sin", _sin)
+    monkeypatch.setattr(app_mod.math, "cos", _cos)
 
     moved = app_mod._maybe_apply_drift(
         ws,
