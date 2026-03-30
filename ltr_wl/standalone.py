@@ -1,4 +1,8 @@
-"""Standalone entry point with preconfigured message for PyInstaller builds."""
+"""Standalone entry point with preconfigured message for PyInstaller builds.
+
+The message is injected at build time by ``build_executable.py`` which
+rewrites the ``MESSAGE`` constant before invoking PyInstaller.
+"""
 
 from __future__ import annotations
 
