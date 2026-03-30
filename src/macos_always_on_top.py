@@ -7,11 +7,18 @@ The *glfw_window* parameter is accepted for API compatibility but unused.
 
 from __future__ import annotations
 
+import os
 import sys
 
 
+def fallback_enabled() -> bool:
+    """Return whether the macOS Objective-C fallback is explicitly enabled."""
+    value = os.environ.get("NPY_MACOS_ALWAYS_ON_TOP_FALLBACK", "")
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
 def ensure_on_top(glfw_window: object) -> bool:  # noqa: ARG001
-    if sys.platform != "darwin":
+    if sys.platform != "darwin" or not fallback_enabled():
         return False
     try:
         import ctypes

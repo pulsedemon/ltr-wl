@@ -683,6 +683,7 @@ def run(
                 if (
                     sys.platform == "darwin"
                     and active[0].handle
+                    and macos_always_on_top.fallback_enabled()
                     and not macos_always_on_top.ensure_on_top(active[0].handle.window)
                 ):
                     print(
