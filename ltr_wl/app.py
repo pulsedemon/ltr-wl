@@ -133,9 +133,9 @@ def _set_macos_menu_bar_name(name: str) -> None:
     Overwrites the top-level submenu title and replaces occurrences of
     'python'/'Python' in individual menu item titles.  Must be called
     after GLFW has created its first window (which triggers menu bar
-    creation).  Returns without effect on non-macOS platforms or if the
-    Objective-C runtime cannot be found.  Logs warnings to stderr if
-    Cocoa calls fail.
+    creation).  On non-macOS platforms, returns silently.  If the
+    Objective-C runtime cannot be loaded, logs a warning to stderr and
+    returns.  Logs warnings to stderr if Cocoa calls fail.
     """
     if sys.platform != "darwin":
         return
@@ -242,6 +242,7 @@ def _set_macos_menu_bar_name(name: str) -> None:
             + traceback.format_exc(),
             file=sys.stderr,
         )
+        return
 
 
 def _make_scene_values(base: BaseUniforms, ws: WindowState) -> SceneUniforms:

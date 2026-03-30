@@ -1,4 +1,4 @@
-"""macOS fallback to keep all application windows above other apps.
+"""macOS opt-in to keep all application windows above other apps.
 
 Uses ctypes to call into the Objective-C runtime and set
 NSWindow.level = NSFloatingWindowLevel on every NSApplication window.
